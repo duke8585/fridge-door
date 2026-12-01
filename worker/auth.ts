@@ -20,8 +20,10 @@ import {
   type OAuthState,
   randomToken,
   readCookie,
+  readSession,
   SESSION_COOKIE,
   SESSION_MAX_AGE_S,
+  SESSION_RENEW_AFTER_S,
   STATE_COOKIE,
   STATE_MAX_AGE_S,
   signSession,
@@ -42,7 +44,15 @@ export type AuthEnv = {
   DEV_LOGIN?: string;
 };
 
-export const PUBLIC_PATHS: ReadonlySet<string> = new Set(["/manifest.webmanifest", "/icon.svg", "/favicon.ico"]);
+export const PUBLIC_PATHS: ReadonlySet<string> = new Set([
+  "/manifest.webmanifest",
+  "/icon.svg",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/icon-maskable-512.png",
+  "/apple-touch-icon.png",
+  "/favicon.ico",
+]);
 /** The loader (scripts/load-import.ts), the base backfill and the cover backfill may use `Authorization: Bearer <IMPORT_TOKEN>` here, acting as the first user in LOGINS. */
 const BEARER_ROUTES: readonly RegExp[] = [
   /^\/api\/import\/[^/]+$/,
@@ -367,6 +377,19 @@ export async function authRoutes(req: Request, env: AuthEnv, nowMs: number = Dat
 export async function sessionUser(req: Request, env: AuthEnv, nowMs: number = Date.now()): Promise<User | null> {
   const user = await verifySession(readCookie(req, SESSION_COOKIE), env.SESSION_SECRET, nowMs);
   return user && users(env).includes(user) ? user : null;
+}
+
+/**
+ * Sliding expiry: a session last signed more than a day ago comes back with a fresh 90 days, so
+ * someone who opens the app at least once every 90 days stays logged in. The home-screen app
+ * serves its shell from the service worker, so in practice its /api sync calls carry the renewal.
+ */
+export async function renewSession(req: Request, env: AuthEnv, res: Response, nowMs: number = Date.now()): Promise<Response> {
+  const session = await readSession(readCookie(req, SESSION_COOKIE), env.SESSION_SECRET, nowMs);
+  if (!session || session.leftS > SESSION_MAX_AGE_S - SESSION_RENEW_AFTER_S || !users(env).includes(session.user) || res.status === 401) return res;
+  const renewed = new Response(res.body, res);
+  renewed.headers.append("set-cookie", cookie(SESSION_COOKIE, await signSession(env.SESSION_SECRET!, session.user, nowMs), SESSION_MAX_AGE_S));
+  return renewed;
 }
 
 /** The acting user: the session, or on the import routes a matching IMPORT_TOKEN bearer. Never anything the client claims. */

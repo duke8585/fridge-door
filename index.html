@@ -11,10 +11,12 @@
           ? saved : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       })();
     </script>
-    <meta name="theme-color" content="#c2410c" />
+    <meta name="theme-color" content="#fffaf5" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1c1917" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-title" content="Fridge Door" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Fridge Door</title>
   </head>
   <body>

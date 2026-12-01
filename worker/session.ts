@@ -1,5 +1,5 @@
 /**
- * Signed cookies for login: the 90-day session and the short-lived OAuth state.
+ * Signed cookies for login: the 90-day sliding session and the short-lived OAuth state.
  * Both are `<payload>.<HMAC-SHA256>` keyed by SESSION_SECRET, with a different label per kind so
  * one can never be replayed as the other. Rotating SESSION_SECRET logs everyone out.
  * Only standard web APIs, so this runs in workerd and in the node unit tests.
@@ -10,6 +10,8 @@ import type { User } from "../shared/schema";
 
 export const SESSION_COOKIE = "fd_session";
 export const SESSION_MAX_AGE_S = 90 * 24 * 60 * 60;
+/** A session used this long after it was signed gets a fresh SESSION_MAX_AGE_S (sliding expiry). */
+export const SESSION_RENEW_AFTER_S = 24 * 60 * 60;
 export const STATE_COOKIE = "fd_oauth_state";
 export const STATE_MAX_AGE_S = 10 * 60;
 
@@ -60,11 +62,21 @@ export async function signSession(secret: string, user: User, nowMs: number = Da
 
 const SESSION_RE = new RegExp(`^(${USER_ID_PATTERN})\\.(\\d{1,12})\\.([A-Za-z0-9_-]{43})$`);
 
-export async function verifySession(value: string | undefined, secret: string | undefined, nowMs: number = Date.now()): Promise<User | null> {
+/** The session's user and the remaining lifetime of its signature, in seconds. */
+export async function readSession(
+  value: string | undefined,
+  secret: string | undefined,
+  nowMs: number = Date.now(),
+): Promise<{ user: User; leftS: number } | null> {
   const m = secret ? value?.match(SESSION_RE) : null;
-  if (!m || Number(m[2]) <= nowS(nowMs)) return null;
+  const leftS = m ? Number(m[2]) - nowS(nowMs) : 0;
+  if (!m || leftS <= 0) return null;
   if (!(await macMatches(secret!, "fd-session.v1", `${m[1]}.${m[2]}`, m[3]!))) return null;
-  return m[1]!;
+  return { user: m[1]!, leftS };
+}
+
+export async function verifySession(value: string | undefined, secret: string | undefined, nowMs: number = Date.now()): Promise<User | null> {
+  return (await readSession(value, secret, nowMs))?.user ?? null;
 }
 
 /** What the start route remembers for the callback. Google adds the PKCE verifier. */

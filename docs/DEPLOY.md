@@ -115,7 +115,7 @@ https://<your domain>/auth/google/callback
 https://fridge-door-stg.<your-subdomain>.workers.dev/auth/google/callback
 ```
 
-The app asks for the scopes `openid email` and requires a verified email.
+The app asks for the scopes `openid email` and requires a verified email. It uses the Google answer once to learn who is logging in and keeps no Google token, so the consent screen's publishing status ("Testing" or "In production") does not shorten sessions. In "Testing", only the listed test users can log in.
 
 **GitHub.** In GitHub, Settings, Developer settings, OAuth Apps, create a new OAuth App with:
 
@@ -203,7 +203,7 @@ config to `.wrangler/deploy/config.json`, which `wrangler deploy` then uses. The
 pass `-c wrangler.jsonc` and do not depend on a build.
 
 Check it: open the site, log in, and create a recipe. Without a session, `/api/*` answers 401,
-page loads redirect to `/login`, and only the manifest and icon are public.
+page loads redirect to `/login`, and only the manifest and icons are public.
 
 ## 9. Custom domain
 
@@ -244,6 +244,7 @@ worker updates.
 
 ## 11. Sharing links from a phone
 
+- **iOS home screen**: in Safari, Share, Add to Home Screen. Log in once inside the home-screen app, since it keeps its own cookies apart from Safari. The session then lasts as long as the app is opened at least every 90 days.
 - **Android**: install the app (Chrome menu, Add to Home screen). The manifest registers a share
   target, so sharing a link to Fridge Door opens `/import` and starts the import.
 - **iOS** has no web share target. A Shortcut does the same: "Show in Share Sheet" on, accepting

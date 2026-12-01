@@ -361,6 +361,21 @@ describe("Worker: who may do what", () => {
     env.LOGINS = { alice: {} };
     expect((await call("/api/me", { as: "bob" })).status).toBe(401);
   });
+  it("renews a session used more than a day after it was signed, for another 90 days", async () => {
+    const signedAgo = async (s: number) => `${SESSION_COOKIE}=${await signSession(TEST_SECRET, "bob", Date.now() - s * 1000)}`;
+    const fresh = await call("/api/me", { as: null, headers: { cookie: await signedAgo(60) } });
+    expect(fresh.headers.get("set-cookie")).toBeNull();
+    for (const path of ["/api/me", "/assets/index-abc.js"]) {
+      const old = await call(path, { as: null, headers: { cookie: await signedAgo(2 * 24 * 60 * 60) } });
+      expect(old.status).toBe(200);
+      const set = old.headers.get("set-cookie") ?? "";
+      expect(set).toContain(`Max-Age=${SESSION_MAX_AGE_S}; HttpOnly; Secure; SameSite=Lax`);
+      const leftS = Number(cookieValue(old, SESSION_COOKIE)?.split(".")[1]) - Math.floor(Date.now() / 1000);
+      expect(leftS).toBeGreaterThan(SESSION_MAX_AGE_S - 60);
+    }
+    env.LOGINS = { alice: {} };
+    expect((await call("/api/me", { as: null, headers: { cookie: await signedAgo(2 * 24 * 60 * 60) } })).headers.get("set-cookie")).toBeNull();
+  });
   it("/api/me is the session user", async () => {
     expect(await (await call("/api/me", { as: "bob" })).json()).toEqual({ user: "bob" });
   });

@@ -14,6 +14,9 @@ try {
 export const theme = signal<Theme>(preference ?? (system.matches ? "dark" : "light"));
 const apply = (value: Theme): void => {
   document.documentElement.dataset.theme = value;
+  // The static theme-color metas follow the system scheme; a chosen theme overrides both.
+  const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) meta.content = bg;
   theme.set(value);
 };
 apply(theme.get());

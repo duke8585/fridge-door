@@ -25,7 +25,7 @@ import {
 } from "../shared/schema";
 import { searchRecipes } from "../shared/search";
 import { applyTagDelta } from "../shared/tags";
-import { type AuthEnv, authRoutes, PUBLIC_PATHS, requestUser, unauthenticated, users } from "./auth";
+import { type AuthEnv, authRoutes, PUBLIC_PATHS, renewSession, requestUser, unauthenticated, users } from "./auth";
 import { backfillBases, placeShopping, resolveRecipe } from "./catalogue";
 import { generateCover } from "./coverGen";
 import { storeCover } from "./covers";
@@ -395,8 +395,9 @@ export const appHandler = {
     const handled = await authRoutes(req, env);
     if (handled) return handled;
     const { pathname } = new URL(req.url);
-    if (pathname === "/api" || pathname.startsWith("/api/")) return app.fetch(req, env, ctx);
-    if (PUBLIC_PATHS.has(pathname) || (await requestUser(req, env))) return env.ASSETS.fetch(req);
+    if (pathname === "/api" || pathname.startsWith("/api/")) return renewSession(req, env, await app.fetch(req, env, ctx));
+    if (PUBLIC_PATHS.has(pathname)) return env.ASSETS.fetch(req);
+    if (await requestUser(req, env)) return renewSession(req, env, await env.ASSETS.fetch(req));
     return unauthenticated(req);
   },
 } satisfies ExportedHandler<Bindings>;

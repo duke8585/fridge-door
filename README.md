@@ -77,7 +77,8 @@ The screenshots show the demo data from `seed/seed.sql` (`npm run dev` loads it)
   but keeps a recipe's `list:`, `status:archived` and `todo:correction` tags.
 - **Appearance** with a header light/dark switch. The app follows your system until you choose
   a theme, then remembers that choice on the device. The header also links to the GitHub repository.
-- **Login** with Google or GitHub, limited to an allowlist.
+- **Login** with Google or GitHub, limited to an allowlist. The session is an HttpOnly cookie that lasts 90 days and is renewed for another 90 days when the app is used at least a day after the last renewal, so a phone that opens the app now and then stays logged in. Log out ends it on that device only.
+- **Home screen app** on iPhone (Safari, Share, Add to Home Screen) and Android: it opens fullscreen with its own icon and name, and login happens inside the app. On iPhone the home-screen app keeps its own cookies apart from Safari, so it needs one login of its own. The PNG icons are rendered from `public/icon.svg` by `scripts/icons.sh`; rerun it after editing the SVG.
 
 ## When ingredient classification uses AI
 

@@ -533,7 +533,11 @@ function EditorForm({
               Save anyway
             </button>
           )}
-          <button type="button" className="secondary" onClick={() => history.back()}>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => (history.length > 1 ? history.back() : navigate(id ? `/recipes/${encodeURIComponent(id)}` : "/"))}
+          >
             Cancel
           </button>
         </div>

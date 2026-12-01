@@ -244,7 +244,7 @@ worker updates.
 
 ## 11. Sharing links from a phone
 
-- **iOS home screen**: in Safari, Share, Add to Home Screen. Log in once inside the home-screen app, since it keeps its own cookies apart from Safari. The session then lasts as long as the app is opened at least every 90 days.
+- **iOS home screen**: in Safari, Share, Add to Home Screen. Adding it carries over the Safari login; if it opens on the login page, log in once inside the app. The session then lasts as long as the app is opened at least every 90 days.
 - **Android**: install the app (Chrome menu, Add to Home screen). The manifest registers a share
   target, so sharing a link to Fridge Door opens `/import` and starts the import.
 - **iOS** has no web share target. A Shortcut does the same: "Show in Share Sheet" on, accepting

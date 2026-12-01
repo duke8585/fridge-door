@@ -20,7 +20,10 @@ export function serviceWorker(): Plugin {
         .filter((f) => !f.startsWith(".") && f !== "index.html")
         .map((f) => `/${f}`);
       const urls = [...new Set(["/", ...built, ...publicFiles])].filter((u) => u !== "/sw.js").sort();
-      const version = createHash("sha256").update(urls.join("\n")).digest("hex").slice(0, 10);
+      // Public files keep their names when their bytes change (icons, manifest), so hash their contents too.
+      const hash = createHash("sha256").update(urls.join("\n"));
+      for (const f of publicFiles) hash.update(readFileSync(resolve(import.meta.dirname, "public", f.slice(1))));
+      const version = hash.digest("hex").slice(0, 10);
       const src = readFileSync(resolve(import.meta.dirname, "sw/sw.js"), "utf8")
         .replace("__PRECACHE_URLS__", JSON.stringify(urls))
         .replace("__VERSION__", version);

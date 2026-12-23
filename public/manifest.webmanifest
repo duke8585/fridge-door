@@ -1,6 +1,7 @@
 {
   "name": "Fridge Door",
   "short_name": "Fridge Door",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

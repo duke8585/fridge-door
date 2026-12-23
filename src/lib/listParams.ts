@@ -1,7 +1,7 @@
 import { TIME_FILTERS } from "../../shared/time";
 import { DEFAULT_SORT, SORTS, type Sort, type SortDir } from "./recipeSort";
 
-/** `archived`: only archived recipes are shown, instead of the live ones (?archived=1). */
+/** `archived`: the Archived segment, only archived recipes (?archived=1). */
 export type ListFilter = { q: string; tags: ReadonlySet<string>; time: string | null; sort: Sort; archived: boolean };
 
 const KEYS = ["q", "tag", "time", "sort", "dir", "archived"];

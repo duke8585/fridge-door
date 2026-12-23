@@ -557,22 +557,12 @@ button:disabled {
   width: 0.95rem;
   height: 0.95rem;
 }
-/* An add-on to All / Saved, not a third segment: it swaps either for its archived recipes. */
-.archived-toggle {
-  min-height: 0;
-  padding: 0.3rem 0.6rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--muted);
-  font-size: 0.9rem;
-  white-space: nowrap;
-  margin-right: auto;
-}
-.archived-toggle[aria-pressed="true"] {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-color: transparent;
+.list-meta {
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 .sort-toggle {
   margin-left: auto;

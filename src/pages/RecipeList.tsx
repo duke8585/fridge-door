@@ -34,7 +34,7 @@ let remembered = "";
  * over the cached list, so they work offline. With a search, relevance comes first (title matches,
  * then tags and ingredients, then notes) and the chosen sort orders the recipes within each of those.
  * `bookmarks` (the /bookmarks page, switched by All / Saved above the cards) narrows the list to my bookmarks before all of that.
- * Archived recipes (status:archived) are left out unless the Archived toggle is on; then they come after the others.
+ * The Archived toggle switches the list between live recipes and archived ones (status:archived), never both.
  */
 export function RecipeList({ bookmarks = false }: { bookmarks?: boolean }) {
   const all = useSignal(summaries);
@@ -51,8 +51,8 @@ export function RecipeList({ bookmarks = false }: { bookmarks?: boolean }) {
   const [showArchived, setShowArchived] = useState(initial.archived);
   const list = useMemo(() => (bookmarks ? all?.filter((r) => r.bookmarks.some((b) => b.user === me)) : all), [all, bookmarks, me]);
   const archivedCount = useMemo(() => list?.filter((r) => isArchived(r.tags)).length ?? 0, [list]);
-  // archived recipes are left out before anything else, so they neither show nor count in a chip unless the toggle is on
-  const visible = useMemo(() => (showArchived ? list : list?.filter((r) => !isArchived(r.tags))), [list, showArchived]);
+  // the toggle picks one side before anything else, so the other side neither shows nor counts in a chip
+  const visible = useMemo(() => list?.filter((r) => isArchived(r.tags) === showArchived), [list, showArchived]);
   const [time, setTime] = useState<string | null>(initial.time);
   const [cached, setCached] = useState<Set<string>>(new Set());
 
@@ -88,8 +88,6 @@ export function RecipeList({ bookmarks = false }: { bookmarks?: boolean }) {
     () => searchRecipes(base.filter((r) => matchesTagFilter(r.tags, selected)).sort(compareRecipes(sort)), q, cat),
     [base, q, selected, sort, cat],
   );
-  // archived ones after the rest, each part in the chosen order
-  const [live, archived] = useMemo(() => [shown.filter((r) => !isArchived(r.tags)), shown.filter((r) => isArchived(r.tags))], [shown]);
   // with the toggle off, a search still says when it would find archived recipes
   const hiddenMatches = useMemo(() => {
     if (showArchived || !q.trim() || !list) return 0;
@@ -288,7 +286,7 @@ export function RecipeList({ bookmarks = false }: { bookmarks?: boolean }) {
             type="button"
             className="archived-toggle"
             aria-pressed={showArchived}
-            title={showArchived ? "Hide archived recipes" : "Show archived recipes after the others"}
+            title={showArchived ? "Back to the live recipes" : "Show only archived recipes"}
             onClick={() => setShowArchived(!showArchived)}
           >
             Archived <span className="small">{archivedCount}</span>
@@ -320,15 +318,7 @@ export function RecipeList({ bookmarks = false }: { bookmarks?: boolean }) {
         </div>
       )}
       {list === undefined && <p className="muted">Loading...</p>}
-      <ul className="recipe-list">
-        {live.map(card)}
-        {archived.length > 0 && (
-          <li className="list-divider" aria-hidden="true">
-            Archived · {archived.length}
-          </li>
-        )}
-        {archived.map(card)}
-      </ul>
+      <ul className="recipe-list">{shown.map(card)}</ul>
       {hiddenMatches > 0 && (
         <p className="muted small">
           {hiddenMatches === 1 ? "1 archived recipe matches" : `${hiddenMatches} archived recipes match`} ·{" "}

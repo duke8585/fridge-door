@@ -557,7 +557,7 @@ button:disabled {
   width: 0.95rem;
   height: 0.95rem;
 }
-/* An add-on to All / Saved, not a third segment: it appends the archived recipes to either. */
+/* An add-on to All / Saved, not a third segment: it swaps either for its archived recipes. */
 .archived-toggle {
   min-height: 0;
   padding: 0.3rem 0.6rem;
@@ -733,20 +733,6 @@ button:disabled {
 }
 .bookmark-button[aria-pressed="true"] {
   color: var(--accent);
-}
-.recipe-list .list-divider {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-.recipe-list .list-divider::after {
-  content: "";
-  flex: 1;
-  border-top: 1px solid var(--line);
 }
 .recipe-list li.archived .thumb {
   opacity: 0.4;

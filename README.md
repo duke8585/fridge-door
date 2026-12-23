@@ -44,8 +44,8 @@ The screenshots show the demo data from `seed/seed.sql` (`npm run dev` loads it)
   bookmark the new recipe.
 - **Archive** a recipe from its page to hide it from the list for everyone in the household (it is
   shared, not per person). Nothing is lost: it keeps its comments, ratings and history, opens by
-  link, and "Unarchive" on its page brings it back. The "Archived" toggle next to All / Saved adds
-  the archived recipes to the list, after the others and greyed out, with search, filters and sort
+  link, and "Unarchive" on its page brings it back. The "Archived" toggle next to All / Saved switches
+  the list to only the archived recipes (greyed out) and back, with search, filters and sort
   applying as usual. With the toggle off, a search that would find archived recipes says so. It is
   the tag `status:archived`, so the change syncs offline and shows in the version history. There
   is no delete in the app: docs/DEPLOY.md, "Deleting a recipe", has the database commands.

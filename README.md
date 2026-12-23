@@ -39,14 +39,15 @@ The screenshots show the demo data from `seed/seed.sql` (`npm run dev` loads it)
   MCP updates, are rejected unless every ingredient with an amount is named in some step and no
   step states one. A bare count ("set aside 4 cookies") is a portion, shown as "of 310 g".
 - **Ratings and comments** per person, markdown comments with preview.
-- **Bookmarks** per person: tap the bookmark on a card or a recipe. The bookmark tab next to the tag
-  groups narrows the list to yours, with search and filters on top. Bookmarked recipes open offline, and an import offers to
+- **Bookmarks** per person: tap the bookmark on a card or a recipe. "Saved" in the All / Saved /
+  Archived switch above the cards narrows the list to yours, with search and filters on top. Bookmarked recipes open offline, and an import offers to
   bookmark the new recipe.
 - **Archive** a recipe from its page to hide it from the list for everyone in the household (it is
   shared, not per person). Nothing is lost: it keeps its comments, ratings and history, opens by
-  link, and "Unarchive" on its page brings it back. The "Archived" toggle next to All / Saved switches
-  the list to only the archived recipes (greyed out) and back, with search, filters and sort
-  applying as usual. With the toggle off, a search that would find archived recipes says so. It is
+  link, and "Unarchive" on its page brings it back. "Archived" in the All / Saved / Archived switch
+  shows only the archived recipes (greyed out); All and Saved leave them out. Search, filters and
+  sort apply as usual, and the count under the switch says how many recipes are shown. Outside
+  Archived, a search that would find archived recipes says so. It is
   the tag `status:archived`, so the change syncs offline and shows in the version history. There
   is no delete in the app: docs/DEPLOY.md, "Deleting a recipe", has the database commands.
 - **Tags** in groups (`course:main`, `cuisine:thai`, `list:next-up`, ...), defined once in

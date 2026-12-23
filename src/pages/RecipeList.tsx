@@ -33,9 +33,20 @@ let remembered = "";
  * Search (title, ingredients, notes, tag values), tag and time filters and the sort run client-side
  * over the cached list, so they work offline. With a search, relevance comes first (title matches,
  * then tags and ingredients, then notes) and the chosen sort orders the recipes within each of those.
- * `bookmarks` (the /bookmarks page, switched by All / Saved above the cards) narrows the list to my bookmarks before all of that.
- * The Archived toggle switches the list between live recipes and archived ones (status:archived), never both.
+ * All / Saved / Archived above the cards picks the set before all of that: All is the live recipes, Saved my bookmarks
+ * among them (the /bookmarks page), Archived the recipes tagged status:archived, which All and Saved leave out.
  */
+type View = "all" | "saved" | "archived";
+
+function ArchiveIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="5" rx="1" />
+      <path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4" />
+    </svg>
+  );
+}
+
 export function RecipeList({ bookmarks = false }: { bookmarks?: boolean }) {
   const all = useSignal(summaries);
   const me = useSignal(currentUser);
@@ -49,18 +60,26 @@ export function RecipeList({ bookmarks = false }: { bookmarks?: boolean }) {
   const [sortOpen, setSortOpen] = useState(false);
   const [sort, setSort] = useState<Sort>(initial.sort);
   const [showArchived, setShowArchived] = useState(initial.archived);
-  const list = useMemo(() => (bookmarks ? all?.filter((r) => r.bookmarks.some((b) => b.user === me)) : all), [all, bookmarks, me]);
-  const archivedCount = useMemo(() => list?.filter((r) => isArchived(r.tags)).length ?? 0, [list]);
-  // the toggle picks one side before anything else, so the other side neither shows nor counts in a chip
-  const visible = useMemo(() => list?.filter((r) => isArchived(r.tags) === showArchived), [list, showArchived]);
+  const view: View = bookmarks ? "saved" : showArchived ? "archived" : "all";
+  const archivedCount = useMemo(() => all?.filter((r) => isArchived(r.tags)).length ?? 0, [all]);
+  // the set is picked before anything else, so recipes outside it neither show nor count in a chip
+  const visible = useMemo(
+    () => all?.filter((r) => (view === "archived" ? isArchived(r.tags) : !isArchived(r.tags) && (view === "all" || r.bookmarks.some((b) => b.user === me)))),
+    [all, view, me],
+  );
+  const pick = (v: View): void => {
+    setShowArchived(v === "archived");
+    const path = v === "saved" ? "/bookmarks" : "/";
+    if (path !== location.pathname) navigate(path + location.search, { replace: true });
+  };
   const [time, setTime] = useState<string | null>(initial.time);
   const [cached, setCached] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    const search = writeFilter(location.search, { q, tags: selected, time, sort, archived: showArchived });
+    const search = writeFilter(location.search, { q, tags: selected, time, sort, archived: view === "archived" });
     remembered = search;
     if (search !== location.search) history.replaceState(history.state, "", location.pathname + search + location.hash);
-  }, [q, selected, time, sort, showArchived]);
+  }, [q, selected, time, sort, view]);
 
   useEffect(() => {
     void loadSummaries();
@@ -88,12 +107,12 @@ export function RecipeList({ bookmarks = false }: { bookmarks?: boolean }) {
     () => searchRecipes(base.filter((r) => matchesTagFilter(r.tags, selected)).sort(compareRecipes(sort)), q, cat),
     [base, q, selected, sort, cat],
   );
-  // with the toggle off, a search still says when it would find archived recipes
+  // outside Archived, a search still says when it would find archived recipes
   const hiddenMatches = useMemo(() => {
-    if (showArchived || !q.trim() || !list) return 0;
-    const pool = list.filter((r) => isArchived(r.tags) && matchesTimeFilter(r.time, time) && matchesTagFilter(r.tags, selected));
+    if (view === "archived" || !q.trim() || !all) return 0;
+    const pool = all.filter((r) => isArchived(r.tags) && matchesTimeFilter(r.time, time) && matchesTagFilter(r.tags, selected));
     return searchRecipes(pool, q, cat).length;
-  }, [showArchived, q, list, time, selected, cat]);
+  }, [view, q, all, time, selected, cat]);
   const toggle = (t: string): void =>
     setSelected((s) => {
       const next = new Set(s);
@@ -273,29 +292,34 @@ export function RecipeList({ bookmarks = false }: { bookmarks?: boolean }) {
       )}
       <div className="list-bar">
         <div className="segmented" role="group" aria-label="Show">
-          <button type="button" aria-pressed={!bookmarks} onClick={() => bookmarks && navigate(`/${location.search}`, { replace: true })}>
+          <button type="button" aria-pressed={view === "all"} onClick={() => pick("all")}>
             All
           </button>
-          <button type="button" aria-pressed={bookmarks} onClick={() => !bookmarks && navigate(`/bookmarks${location.search}`, { replace: true })}>
-            <BookmarkIcon filled={bookmarks} />
+          <button type="button" aria-pressed={view === "saved"} onClick={() => pick("saved")}>
+            <BookmarkIcon filled={view === "saved"} />
             Saved
           </button>
+          {(archivedCount > 0 || view === "archived") && (
+            <button type="button" aria-pressed={view === "archived"} onClick={() => pick("archived")}>
+              <ArchiveIcon />
+              Archived
+            </button>
+          )}
         </div>
-        {(archivedCount > 0 || showArchived) && (
+        {/* its own row under the segments on a phone, beside them on a wide screen */}
+        <div className="list-meta">
+          <span className="muted small">{visible === undefined ? "Loading..." : shown.length === 1 ? "1 recipe" : `${shown.length} recipes`}</span>
           <button
             type="button"
-            className="archived-toggle"
-            aria-pressed={showArchived}
-            title={showArchived ? "Back to the live recipes" : "Show only archived recipes"}
-            onClick={() => setShowArchived(!showArchived)}
+            className="link-button sort-toggle"
+            aria-expanded={sortOpen}
+            aria-controls="sort-options"
+            onClick={() => setSortOpen(!sortOpen)}
           >
-            Archived <span className="small">{archivedCount}</span>
+            Sort: <strong>{SORTS.find((o) => o.id === sort.id)!.label}</strong>
+            {arrow}
           </button>
-        )}
-        <button type="button" className="link-button sort-toggle" aria-expanded={sortOpen} aria-controls="sort-options" onClick={() => setSortOpen(!sortOpen)}>
-          Sort: <strong>{SORTS.find((o) => o.id === sort.id)!.label}</strong>
-          {arrow}
-        </button>
+        </div>
       </div>
       {sortOpen && (
         <div id="sort-options" className="chips sort-options" role="group" aria-label="Sort">
@@ -317,19 +341,18 @@ export function RecipeList({ bookmarks = false }: { bookmarks?: boolean }) {
           })}
         </div>
       )}
-      {list === undefined && <p className="muted">Loading...</p>}
       <ul className="recipe-list">{shown.map(card)}</ul>
       {hiddenMatches > 0 && (
         <p className="muted small">
           {hiddenMatches === 1 ? "1 archived recipe matches" : `${hiddenMatches} archived recipes match`} ·{" "}
-          <button type="button" className="link-button small" onClick={() => setShowArchived(true)}>
+          <button type="button" className="link-button small" onClick={() => pick("archived")}>
             show
           </button>
         </p>
       )}
-      {list && shown.length === 0 && (
+      {visible && shown.length === 0 && (
         <p className="muted">
-          {bookmarks && list.length === 0 ? "Nothing bookmarked yet. Tap the bookmark on a recipe to keep it here." : "No recipes match."}
+          {view === "saved" && visible.length === 0 ? "Nothing bookmarked yet. Tap the bookmark on a recipe to keep it here." : "No recipes match."}
         </p>
       )}
     </main>

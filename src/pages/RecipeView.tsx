@@ -143,6 +143,7 @@ function RecipeBody({ recipe, comments }: { recipe: Recipe; comments: Comment[] 
   const [fullCover, setFullCover] = useState(false);
 
   const f = recipe.yield ? factorForYield(recipe.yield.amount, servings) : factor;
+  const scale = scaleLabel(f);
   const scaled = useMemo(() => recipe.sections.map((s) => ({ ...s, ingredients: s.ingredients.map((i) => scaleIngredient(i, f)) })), [recipe.sections, f]);
   const steps = useMemo(() => splitSteps(recipe.steps_md), [recipe.steps_md]);
   const marks = useMemo(() => {
@@ -185,7 +186,6 @@ function RecipeBody({ recipe, comments }: { recipe: Recipe; comments: Comment[] 
       catalogue.get(),
     );
     await addShoppingItems(rows);
-    const scale = scaleLabel(f);
     setToast(`Added ${rows.length} items${scale ? ` (${scale})` : ""}`);
     setTimeout(() => setToast(undefined), 2500);
   };
@@ -266,6 +266,7 @@ function RecipeBody({ recipe, comments }: { recipe: Recipe; comments: Comment[] 
                 </button>
                 <span>
                   <b>{servings}</b> {recipe.yield.unit}
+                  {scale && <span className="scale-chip">{scale}</span>}
                 </span>
                 <button type="button" onClick={() => setServings(servings + 1)} aria-label="More">
                   +

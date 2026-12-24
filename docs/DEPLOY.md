@@ -294,6 +294,9 @@ name into the new name once and then deletes it, so offline edits that have not 
 Migration 0015 adds `shopping_items.scale`, the factor a recipe line was added with. It only adds a
 column. Rows from before it, and rows from clients that do not send it yet, show no chip.
 
+To check the recipe view, double the serving count and look for ×2 beside the yield unit.
+Return to the original count and check that the chip disappears. This display needs no migration.
+
 ## Deleting a recipe
 
 The app only archives (the tag `status:archived` hides a recipe from the list; README, "Archive").

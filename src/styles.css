@@ -1712,7 +1712,7 @@ button:disabled {
   margin: 0.55rem 0 0;
 }
 .help p + .row,
-.help .help-scale {
+.help-example {
   font-size: 0.9rem;
   margin-top: 0.75rem;
 }
@@ -1746,12 +1746,22 @@ button:disabled {
   height: 1em;
   vertical-align: -0.15em;
 }
+.help-url {
+  display: block;
+  margin-top: 0.5rem;
+  padding: 0.5rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.help-example {
+  background: var(--bg);
+  border-radius: var(--radius);
+  padding: 0.65rem;
+}
 .help-scale {
   display: flex;
   align-items: center;
   justify-content: space-evenly;
   gap: 0.4rem;
-  border-radius: var(--radius);
-  padding: 0.65rem;
-  background: var(--bg);
 }

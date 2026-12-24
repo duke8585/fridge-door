@@ -274,7 +274,8 @@ it. Older clients and their offline queues keep syncing, since new fields are op
 After signing in, tap **?** in the header or visit `/help`. The demo starts with two breakfast
 recipes. Select **main** to see three matches, then **vegan** to see two. Return to **Recipes**
 and check that the original filters still apply. The examples ship with the app and require
-no database changes or seed data.
+no database changes or seed data. Under **MCP**, check that the connector URL matches
+`MCP_RESOURCE` for this environment.
 
 ## Renaming storage
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { DuplicateCandidate } from "../../shared/duplicates";
 import type { AiUnavailable, UrlImportDraft, UrlImportError, UrlImportStatus } from "../../shared/urlImport";
 import { ApiError, AuthError, api, loginHref, NetworkError } from "../lib/api";
@@ -85,12 +85,13 @@ export function ImportPage() {
     }
   };
 
+  const importSharedLink = useEffectEvent(() => run());
   // A shared link (/import?url=...) starts right away, once.
   useEffect(() => {
     if (started.current || !initial.current.url) return;
     started.current = true;
     history.replaceState(null, "", "/import");
-    void run();
+    void importSharedLink();
   }, []);
 
   const running = state.step === "running";
@@ -161,8 +162,9 @@ export function ImportPage() {
         </p>
       )}
       <p className="muted small">
-        The page is read on the server and turned into a draft in the recipe editor. Nothing is saved until you press Save there. Instagram, TikTok and YouTube
-        links become stubs unless you paste the recipe into the notes.
+        {status?.ai === "available" && "Claude Sonnet 5.5 turns the page and your notes into a draft. Fridge Door checks it against the recipe schema. "}
+        Review the draft in the editor. Nothing is saved until you press Save there. Instagram, TikTok and YouTube links become stubs unless you paste the
+        recipe into the notes.
       </p>
     </main>
   );

@@ -72,7 +72,7 @@ export function HelpPage() {
         <Link href="/">← Recipes</Link>
       </div>
       <nav className="chips" aria-label="Help topics">
-        {["Filters", "Tags", "Saved", "Cooking"].map((topic) => (
+        {["Filters", "Tags", "Saved", "Cooking", "Import", "MCP"].map((topic) => (
           <a key={topic} className="chip" href={`#${topic.toLowerCase()}`}>
             {topic}
           </a>
@@ -104,11 +104,7 @@ export function HelpPage() {
         </p>
       </section>
       <section id="saved">
-        <h2>Add, save or archive</h2>
-        <p>
-          Use <Link href="/recipes/new">+ New</Link> to write a recipe or <Link href="/import">Import from link</Link> to start with a draft. Review it and tap{" "}
-          <b>Save</b>.
-        </p>
+        <h2>Save or archive</h2>
         <p>
           <BookmarkIcon filled /> <b>Saved</b> shows your bookmarks. Tap the bookmark on a recipe to keep it available offline.
         </p>
@@ -121,7 +117,7 @@ export function HelpPage() {
         <p>
           Set the servings before you tap <b>Add to shopping list</b>. The shared cart gets the scaled amounts.
         </p>
-        <div className="help-scale">
+        <div className="help-example help-scale">
           <span>
             4 servings
             <br />
@@ -138,6 +134,33 @@ export function HelpPage() {
           Tap an underlined ingredient in a step to see its amount. In <b>Cooking mode</b>, amounts appear in the steps. Tap ingredients and steps to tick them
           off.
         </p>
+      </section>
+      <section id="import">
+        <h2>Import a recipe</h2>
+        <p>
+          Write a recipe with <Link href="/recipes/new">+ New</Link> or paste a URL in <Link href="/import">Import from link</Link>. For a video, paste the
+          recipe text in <b>Notes</b> too.
+        </p>
+        <p>
+          When AI is available, <b>Claude Sonnet 5.5</b> turns the page and your notes into a draft. Fridge Door checks it against its recipe schema, including
+          amounts, units, steps and tags.
+        </p>
+        <div className="help-example">
+          “200 g flour” → <b>200</b> · <b>g</b> · <b>flour</b>
+        </div>
+        <p>
+          Review the draft before tapping <b>Save</b>. On save, <b>Claude Haiku 5.5</b> can match unfamiliar ingredients to shopping aisles.
+        </p>
+      </section>
+      <section id="mcp">
+        <h2>Connect Claude with MCP</h2>
+        <p>
+          MCP (Model Context Protocol) lets you use Fridge Door from a chat. With your approval, Claude can search, create and edit recipes as you and add
+          ingredients to the shared shopping list.
+        </p>
+        <p>Add this URL as a custom connector in Claude, then sign in and approve access.</p>
+        <code className="help-url">{location.origin}/mcp</code>
+        <div className="help-example">“Find my saved vegan mains that take 30 minutes or less.”</div>
       </section>
     </main>
   );

@@ -27,6 +27,7 @@ The screenshots show the demo data from `seed/seed.sql` (`npm run dev` loads it)
   without it recipes keep the placeholder. Existing recipes can be given one with a backfill
   (docs/DEPLOY.md, "Generated covers").
 - **Scaling** by servings or by factor, with per-unit rounding and g/ml promoted to kg/l.
+  Changing the serving count shows the same multiplier badge as the shopping list, such as ×1½.
 - **Cooking mode**: bigger text, screen kept awake, tap to tick off steps and ingredients. Steps
   always show the amount of each ingredient they name, at the current scale, right after the word.
   A step that names a section ("blend the sauce ingredients") lists that section once, unless the

@@ -414,7 +414,7 @@ button:disabled {
   align-items: center;
   gap: 0.2rem;
 }
-/* the factor a recipe was scaled by when added to the shopping list, e.g. "×2" */
+/* Recipe multiplier beside the serving count and in the shopping list, e.g. "×2" */
 .scale-chip {
   display: inline-block;
   margin-left: 0.35rem;
@@ -850,6 +850,11 @@ button:disabled {
   border-radius: 999px;
   padding: 0.2rem;
   background: var(--card);
+}
+/* Leave room for the multiplier so the + button stays under the thumb. */
+.stepper > span {
+  min-width: 8rem;
+  text-align: center;
 }
 .stepper button {
   border-radius: 999px;

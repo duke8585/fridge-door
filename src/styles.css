@@ -287,7 +287,7 @@ button:disabled {
     gap: 0.25rem;
   }
   .app-header .brand {
-    flex-basis: calc(100% - 6rem);
+    flex-basis: calc(100% - 9rem);
   }
   .app-header .sync {
     order: 1;
@@ -1690,4 +1690,78 @@ button:disabled {
   align-items: baseline;
   justify-content: space-between;
   gap: 0.5rem;
+}
+
+/* Help */
+.help nav a {
+  text-decoration: none;
+  color: var(--fg);
+}
+.help section {
+  scroll-margin-top: calc(var(--header-h, 0px) + 0.75rem);
+  margin-top: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.help h2 {
+  margin: 0;
+}
+.help p {
+  margin: 0.55rem 0 0;
+}
+.help p + .row,
+.help-example {
+  font-size: 0.9rem;
+  margin-top: 0.75rem;
+}
+.help fieldset {
+  min-width: 0;
+  padding: 0 0 0.25rem;
+  border: 0;
+  margin: 0;
+}
+.help fieldset:first-of-type {
+  margin-top: 0.75rem;
+}
+.help fieldset .tag-group {
+  min-width: 3.5rem;
+}
+.help-results {
+  border-block: 1px solid var(--line);
+  margin-top: 0.5rem;
+  padding: 0.6rem 0;
+  font-size: 0.9rem;
+}
+.help-results button {
+  float: right;
+}
+.help-results strong,
+.help p svg {
+  color: var(--accent);
+}
+.help p svg {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.15em;
+}
+.help-url {
+  display: block;
+  margin-top: 0.5rem;
+  padding: 0.5rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.help-example {
+  background: var(--bg);
+  border-radius: var(--radius);
+  padding: 0.65rem;
+}
+.help-scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 0.4rem;
 }

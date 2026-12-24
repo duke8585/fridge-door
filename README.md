@@ -14,6 +14,11 @@ The screenshots show the demo data from `seed/seed.sql` (`npm run dev` loads it)
 
 ## Features
 
+- **Help** opens from the question mark in the header. Try combining courses and a diet on
+  sample recipes without changing your filters. The guide also covers shared tags, personal
+  bookmarks, archiving, shopping, cooking, link imports and connecting Claude over MCP.
+  It opens in a new tab during editing or import
+  so you can keep your draft.
 - **Recipes** with structured ingredients in sections, ranges ("2-3 cloves"), markdown steps and
   notes, yield, total and active time, source link and a cover image with a chosen focal point.
   A recipe without a cover shows up to three initials of its title ("Air-fryer crispy tofu" is
@@ -73,8 +78,9 @@ The screenshots show the demo data from `seed/seed.sql` (`npm run dev` loads it)
 - **Offline first**: the app shell is cached by a service worker, data lives in IndexedDB, and
   edits made offline (shopping items, ratings, bookmarks, tags, comments, cover crop) sync when back online.
 - **Version history** for every recipe, with a diff and restore.
-- **Import from a link**: paste a recipe URL (or share it from the phone) and Claude turns the
-  page into a draft in the editor. Without an API key, pages with schema.org Recipe data are still
+- **Import from a link**: paste a recipe URL (or share it from the phone) and Claude Sonnet 5.5
+  turns the page and your notes into a draft. Fridge Door checks the recipe schema and flags
+  problems for review before you save. Without an API key, pages with schema.org Recipe data are still
   mapped field by field.
 - **MCP server** at `/mcp`, so Claude (claude.ai connectors, Claude Code) can search, read, create
   and edit recipes as one of the users. It archives by tag (`set_tags` with `status:archived`), and

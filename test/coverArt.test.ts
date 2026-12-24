@@ -49,6 +49,14 @@ describe("coverPrompt", () => {
       'Realistic home-cooked photo of the finished dish "Red lentil dal". Ingredients: red lentils, coconut milk, cumin seeds. How it is served: Serve with the tadka on top. Show only what these ingredients make, nothing extra on the plate. A plain ceramic plate or bowl on a light wooden table, soft daylight, 45 degree angle. No text, no letters, no logos, no people, no hands.',
     );
   });
+  it("preserves the dish, serving details and style when the description and ingredients are long", () => {
+    const many = Array.from({ length: 100 }, (_, i) => ({ item: `ingredient number ${i} with a fairly long name` }));
+    const prompt = coverPrompt(recipe({ sections: [{ ingredients: many }] }), "Golden lentils. ".repeat(200));
+    expect(prompt.length).toBeLessThanOrEqual(MAX_PROMPT);
+    expect(prompt).toContain("Ingredients: ingredient number 0");
+    expect(prompt).toContain("Serve with the tadka on top. Golden lentils.");
+    expect(prompt).toMatch(/no hands\.$/);
+  });
   it("strips paragraph numbering and ends the step with a period", () => {
     expect(coverPrompt(recipe({ steps_md: "Step 1: Mix.\n\nStep 2: Pour into glasses" }))).toContain("How it is served: Pour into glasses. Show");
   });

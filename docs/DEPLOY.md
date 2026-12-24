@@ -327,7 +327,11 @@ npx wrangler r2 object delete "fridge-door-covers/<cover_key from the SELECT>" -
 ## Generated covers
 
 A recipe created over MCP (`create_recipe`) or saved from a link import without a cover gets one
-from Workers AI (`@cf/black-forest-labs/flux-1-schnell`), after the reply is sent. The app marks
+from Workers AI after the reply is sent. `@cf/openai/gpt-oss-120b` reads the recipe ID, title,
+ingredient sections, steps and tags to describe the finished dish in one short sentence.
+`@cf/black-forest-labs/flux-2-klein-9b` draws a 1024 × 1024 JPEG from the usual title, ingredients,
+serving step and course prompt plus that description. If the description is unavailable, the
+image model uses the usual prompt alone. The app marks
 these covers "AI". Editor creates never generate one. It needs the `ai` binding named `AI` in
 `wrangler.jsonc`, at the top level and in `env.stg` (see step 2). Without the binding nothing is
 generated, the Worker logs a warning, and the recipe keeps its placeholder.
@@ -353,7 +357,7 @@ npx wrangler d1 execute DB --remote -c wrangler.jsonc --json \
 For staging, add `--env stg` to the `wrangler` call and use `IMPORT_TOKEN_STG` and the stg origin.
 Rerunning is safe: recipes that have a cover by then are skipped without a model call.
 
-Cost: every image is Workers AI usage on the Cloudflare account (the daily free allocation, then
+Cost: both the description and the image count as Workers AI usage on the Cloudflare account (the daily free allocation, then
 billed on Workers Paid). That is one image per recipe created over MCP or from a link without a
 cover, plus one per recipe the backfill covers. Check the account's Workers AI usage page after a
 backfill.

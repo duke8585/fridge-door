@@ -25,7 +25,8 @@ The screenshots show the demo data from `seed/seed.sql` (`npm run dev` loads it)
   ACT) on a card coloured by its course: mains orange, salads green, soups amber, drinks blue and
   so on. Of two courses, the first in the tag scheme's order picks the colour.
 - **Generated covers**: a recipe created over MCP or saved from a link without a cover image gets
-  one drawn by Workers AI from its title, ingredients and last step, a moment after it is saved.
+  one drawn by FLUX.2 Klein 9B after saving. GPT-OSS 120B reads the ingredients and all the steps
+  and adds a short description of the finished dish to the usual recipe prompt.
   A small "AI" badge marks it on the card and the recipe until someone sets another image. A
   generated cover does not count as a change: the recipe keeps its place in the Modified sort.
   Recipes made in the editor do not get one. It needs the Workers AI binding (`AI` in `wrangler.jsonc`);

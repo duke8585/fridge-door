@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFactor, readScale, writeScale } from "../src/lib/scaleParams";
+import { parseFactor, readScale, shoppingRecipeHref, writeScale } from "../src/lib/scaleParams";
 
 describe("parseFactor (custom factor input)", () => {
   it.each([
@@ -17,7 +17,16 @@ describe("parseFactor (custom factor input)", () => {
 });
 
 describe("scale state in the URL", () => {
-  it("reads servings for recipes with a yield and ignores factor", () => {
+  it("restores shopping quantities for recipes with and without a yield", () => {
+    const link = new URL(shoppingRecipeHref("buns", 2.2), "https://fd.example");
+    expect(readScale(link.search, 10).servings).toBe(22);
+    expect(readScale(link.search, undefined).factor).toBe(2.2);
+    expect(readScale("?factor=2.9", 10).servings).toBe(29);
+    expect(readScale("?factor=2.25", 4).servings).toBe(9);
+    expect(shoppingRecipeHref("buns", 1)).toBe("/recipes/buns");
+    expect(shoppingRecipeHref("buns")).toBe("/recipes/buns");
+  });
+  it("prioritizes explicit servings for recipes with a yield", () => {
     expect(readScale("?servings=6&factor=3", 4)).toEqual({ servings: 6, factor: 1 });
     expect(readScale("", 4)).toEqual({ servings: 4, factor: 1 });
     expect(readScale("?servings=0", 4)).toEqual({ servings: 4, factor: 1 });

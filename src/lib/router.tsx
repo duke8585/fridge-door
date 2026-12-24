@@ -16,6 +16,13 @@ export function usePath(): string {
   return useSignal(path);
 }
 
+/** Update the current recipe in place, keeping the scroll position and router in sync. */
+export function replaceSearch(search: string): void {
+  if (search === location.search) return;
+  history.replaceState(history.state, "", location.pathname + search + location.hash);
+  path.set(location.pathname + location.search);
+}
+
 export type Route =
   | { name: "list" }
   | { name: "bookmarks" }

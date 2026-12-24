@@ -1637,10 +1637,27 @@ button:disabled {
 .list-recipes a {
   color: inherit;
   text-decoration: none;
-  max-width: 14rem;
+  min-width: 0;
+}
+.list-recipes .chip {
+  max-width: 100%;
+  border-radius: var(--radius);
+}
+.shopping-title {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.shopping-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.shopping-details .scale-chip {
+  margin-left: 0;
+  white-space: normal;
 }
 .clear-buttons {
   margin-top: 1rem;

@@ -16,8 +16,8 @@ import { TagInput, type TagValue } from "../components/TagInput";
 import { ago, formatDate } from "../lib/ago";
 import { loginHref } from "../lib/api";
 import { newId } from "../lib/id";
-import { Link } from "../lib/router";
-import { MAX_FACTOR, parseFactor, readScale, writeScale } from "../lib/scaleParams";
+import { Link, replaceSearch } from "../lib/router";
+import { MAX_FACTOR, MAX_SERVINGS, parseFactor, readScale, writeScale } from "../lib/scaleParams";
 import { recipeToText, type ShareResult, shareText } from "../lib/shareText";
 import { useSignal } from "../lib/signal";
 import { stepMarks } from "../lib/stepHtml";
@@ -130,13 +130,9 @@ function RecipeBody({ recipe, comments }: { recipe: Recipe; comments: Comment[] 
   const [cooking, setCooking] = useState(false);
   const wake = useWakeLock(cooking);
   // Scale lives in the URL (?servings= / ?factor=) so reload, back/forward and shared links keep it.
-  const [initial] = useState(() => readScale(location.search, recipe.yield?.amount));
-  const [servings, setServings] = useState(initial.servings);
-  const [factor, setFactor] = useState(initial.factor);
-  useEffect(() => {
-    const search = writeScale(location.search, { servings, factor }, recipe.yield?.amount);
-    if (search !== location.search) history.replaceState(history.state, "", location.pathname + search + location.hash);
-  }, [servings, factor, recipe.yield?.amount]);
+  const { servings, factor } = readScale(location.search, recipe.yield?.amount);
+  const setServings = (servings: number) => replaceSearch(writeScale(location.search, { servings, factor }, recipe.yield?.amount));
+  const setFactor = (factor: number) => replaceSearch(writeScale(location.search, { servings, factor }, recipe.yield?.amount));
   const [crossed, setCrossed] = useState<Set<string>>(new Set());
   const [done, setDone] = useState<Set<number>>(new Set());
   const [toast, setToast] = useState<string>();
@@ -268,7 +264,7 @@ function RecipeBody({ recipe, comments }: { recipe: Recipe; comments: Comment[] 
                   <b>{servings}</b> {recipe.yield.unit}
                   {scale && <span className="scale-chip">{scale}</span>}
                 </span>
-                <button type="button" onClick={() => setServings(servings + 1)} aria-label="More">
+                <button type="button" disabled={servings + 1 > MAX_SERVINGS} onClick={() => setServings(servings + 1)} aria-label="More">
                   +
                 </button>
               </div>

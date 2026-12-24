@@ -84,6 +84,11 @@ describe("groupShopping", () => {
     expect(recipeScaleLabel(new Set([1]))).toBeNull();
     expect(recipeScaleLabel(new Set([2, 1]))).toBe("×1 ×2");
   });
+  it("only uses quarter fractions for exact quarters on recipe and shopping chips", () => {
+    expect(scaleLabel(22 / 10)).toBe("×2.2");
+    expect(scaleLabel(2.25)).toBe("×2¼");
+    expect(recipeScaleLabel(new Set([2.2, 2.25, 2.6, 2.7]))).toBe("×2.2 ×2¼ ×2.6 ×2.7");
+  });
   it("adds unscalable ingredients without qty", () => {
     const rows = ingredientsToShopping([{ item: "salt", note: "to taste" }], { id: "r", title: "R" }, () => "id", "2026-11-08T10:00:00.000Z");
     expect(rows[0]).toMatchObject({ item: "salt", qty: undefined, recipe_id: "r", recipe_title: "R" });

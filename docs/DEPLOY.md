@@ -295,7 +295,10 @@ Migration 0015 adds `shopping_items.scale`, the factor a recipe line was added w
 column. Rows from before it, and rows from clients that do not send it yet, show no chip.
 
 To check the recipe view, double the serving count and look for ×2 beside the yield unit.
-Return to the original count and check that the chip disappears. This display needs no migration.
+Return to the original count and check that the chip disappears. In local development, scale a
+10-serving recipe to 22 and add it to the cart. Check that the summary shows 22 servings, ×2.2
+and a separate item count. Follow an ingredient link and verify the recipe reopens at 22.
+These displays use the existing recipe yield and shopping scale and need no further migration.
 
 ## Deleting a recipe
 

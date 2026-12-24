@@ -414,7 +414,7 @@ describe("POST /api/import-url/save", () => {
 
   it("generates a cover after the reply when the import brought none, and not when it did", async () => {
     let finish!: (out: { image: string }) => void;
-    const run = vi.fn(() => new Promise((r) => (finish = r)));
+    const run = vi.fn(() => new Promise((r) => (finish = r))).mockResolvedValueOnce({ choices: [{ message: { content: "A bowl of dal." } }] });
     env.AI = { run };
     const waits: Promise<unknown>[] = [];
     const save = async (body: unknown) => {
@@ -429,7 +429,7 @@ describe("POST /api/import-url/save", () => {
     const res = await save({ recipe: draft(), review_notes: [], confirm_duplicate: false, cover_url: null });
     expect(res.status).toBe(201);
     expect(((await res.json()) as any).recipe.cover_key).toBeUndefined();
-    expect(run).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
     finish({ image: btoa("\xff\xd8\xff") });
     await Promise.all(waits);
     expect(await repo.getRecipe(env.DB as D1Database, "red-lentil-dal")).toMatchObject({ cover_key: expect.stringMatching(/\.jpg$/), cover_ai: true });
@@ -443,7 +443,7 @@ describe("POST /api/import-url/save", () => {
     });
     expect(withCover.status).toBe(201);
     await Promise.all(waits);
-    expect(run).toHaveBeenCalledOnce();
+    expect(run).toHaveBeenCalledTimes(2);
     expect(((await withCover.json()) as any).recipe).toMatchObject({ cover_key: expect.stringMatching(/\.png$/), cover_ai: false });
   });
 

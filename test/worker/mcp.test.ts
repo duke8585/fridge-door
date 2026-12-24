@@ -275,15 +275,12 @@ describe("MCP tools", () => {
   it("create_recipe replies first, then generates a cover in the background", async () => {
     const token = await connect("alice");
     let finish!: (out: { image: string }) => void;
-    const run = vi.fn(() => new Promise((r) => (finish = r)));
+    const run = vi.fn(() => new Promise((r) => (finish = r))).mockResolvedValueOnce({ choices: [{ message: { content: "A bowl of dal." } }] });
     env.AI = { run };
     const { data } = await tool(token, "create_recipe", { recipe: dal() });
     expect((await repo.getRecipe(env.DB as D1Database, data.id))?.cover_key).toBeUndefined();
-    await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
-    expect(run.mock.calls[0]).toEqual([
-      "@cf/black-forest-labs/flux-1-schnell",
-      expect.objectContaining({ prompt: expect.stringContaining('"Red lentil dal"') }),
-    ]);
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+    expect(run.mock.calls[1]).toEqual(["@cf/black-forest-labs/flux-2-klein-9b", expect.objectContaining({ multipart: expect.anything() })]);
     finish({ image: btoa("\xff\xd8\xff") });
     await Promise.all(background);
     expect(await repo.getRecipe(env.DB as D1Database, data.id)).toMatchObject({ cover_key: expect.stringMatching(/\.jpg$/), cover_ai: true });

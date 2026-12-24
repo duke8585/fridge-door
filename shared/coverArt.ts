@@ -59,11 +59,12 @@ function servingSentence(steps_md: string): string {
 }
 
 /** The text-to-image prompt for a recipe's generated cover. Long ingredient lists are cut to fit MAX_PROMPT. */
-export function coverPrompt(recipe: Pick<RecipeInput, "title" | "sections" | "steps_md" | "tags">): string {
+export function coverPrompt(recipe: Pick<RecipeInput, "title" | "sections" | "steps_md" | "tags">, description?: string): string {
   const course = primaryCourse(recipe.tags);
   const container = course ? CONTAINER[course] : "A plain ceramic plate or bowl";
   const head = `Realistic home-cooked photo of the finished dish "${recipe.title}". Ingredients: `;
-  const tail = `.${servingSentence(recipe.steps_md)} Show only what these ingredients make, nothing extra on the plate. ${container} on a light wooden table, soft daylight, 45 degree angle. No text, no letters, no logos, no people, no hands.`;
+  const appearance = description?.trim() ? ` ${description.trim().slice(0, 700)}` : "";
+  const tail = `.${servingSentence(recipe.steps_md)}${appearance} Show only what these ingredients make, nothing extra on the plate. ${container} on a light wooden table, soft daylight, 45 degree angle. No text, no letters, no logos, no people, no hands.`;
   const items = recipe.sections.flatMap((s) => s.ingredients.map((i) => i.item)).join(", ");
   const room = MAX_PROMPT - head.length - tail.length;
   const fitted = items.length <= room ? items : items.slice(0, room).replace(/,[^,]*$/, "");

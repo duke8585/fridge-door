@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Recipe, RecipeInput, RecipeSummary } from "../../shared/schema";
-import { COVER_MODEL } from "../../worker/coverGen";
+import { COVER_MODEL, DESCRIPTION_MODEL } from "../../worker/coverImage";
 import worker from "../../worker/index";
 import {
   type AuthedInit,
@@ -31,7 +31,9 @@ beforeEach(() => {
   sqlite = db.sqlite;
   const r2 = fakeR2();
   objects = r2.objects;
-  run = vi.fn(async () => ({ image: b64(JPEG) }));
+  run = vi.fn(async (model: string) =>
+    model === DESCRIPTION_MODEL ? { choices: [{ message: { content: "A bowl of red lentils with rice." } }] } : { image: b64(JPEG) },
+  );
   env = {
     ...oauthBindings(),
     DB: db.d1,
@@ -71,25 +73,43 @@ async function createDal(): Promise<string> {
 const detail = async (id: string): Promise<Recipe> => ((await (await call(`/api/recipes/${id}`)).json()) as { recipe: Recipe }).recipe;
 const summary = async (id: string): Promise<RecipeSummary> => ((await (await call("/api/recipes")).json()) as RecipeSummary[]).find((r) => r.id === id)!;
 
+async function imageForm() {
+  const [model, { multipart }] = run.mock.calls[1]!;
+  expect(model).toBe(COVER_MODEL);
+  return new Response(multipart.body, { headers: { "content-type": multipart.contentType } }).formData();
+}
+
 describe("PUT /api/recipes/:id/cover/generate", () => {
   it("generates a jpeg cover from the recipe's prompt and marks it AI in the detail and the summary", async () => {
     const id = await createDal();
     const res = await generate(id);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: "generated" });
-    expect(run).toHaveBeenCalledOnce();
-    const [model, input] = run.mock.calls[0]!;
-    expect(model).toBe(COVER_MODEL);
-    expect(input).toMatchObject({
-      steps: 8,
-      prompt: expect.stringContaining('finished dish "Red lentil dal". Ingredients: red lentils, salt. How it is served: Serve with rice.'),
-    });
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(run.mock.calls[0]![0]).toBe(DESCRIPTION_MODEL);
+    const data = JSON.parse(run.mock.calls[0]![1].messages[1].content);
+    expect(data).toMatchObject({ id, title: dal.title, steps_md: dal.steps_md, tags: dal.tags, sections: dal.sections });
+    expect(data).not.toHaveProperty("notes_md");
+    const form = await imageForm();
+    expect(form.get("width")).toBe("1024");
+    expect(form.get("height")).toBe("1024");
+    expect(form.get("prompt")).toContain("Ingredients: red lentils, salt. How it is served: Serve with rice. A bowl of red lentils with rice. Show only");
 
     const recipe = await detail(id);
     expect(recipe.cover_key).toMatch(new RegExp(`^covers/${id}/[0-9a-f]{16}\\.jpg$`));
     expect(recipe.cover_ai).toBe(true);
     expect(await summary(id)).toMatchObject({ cover_key: recipe.cover_key, cover_ai: true });
     expect(objects.get(recipe.cover_key!)).toEqual({ bytes: JPEG, contentType: "image/jpeg" });
+  });
+
+  it("uses the original prompt when the description fails or is empty", async () => {
+    run.mockRejectedValueOnce(new Error("busy"));
+    expect(await (await generate(await createDal())).json()).toEqual({ status: "generated" });
+    expect((await imageForm()).get("prompt")).toContain("Serve with rice. Show only");
+    run.mockClear();
+    run.mockResolvedValueOnce({ choices: [{ message: { content: "  " } }] });
+    expect(await (await generate(await createDal())).json()).toEqual({ status: "generated" });
+    expect((await imageForm()).get("prompt")).toContain("Serve with rice. Show only");
   });
 
   it("moves updated_at by 1 ms only, so the recipe keeps its place in the Modified sort", async () => {

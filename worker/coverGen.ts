@@ -3,11 +3,9 @@
  * image goes through the same storeCover as any other cover, marked cover_ai. Without the AI
  * binding (local dev, forks) nothing is generated and nothing fails.
  */
-import { coverPrompt } from "../shared/coverArt";
+import { drawCover } from "./coverImage";
 import { storeCover } from "./covers";
 import * as repo from "./repo";
-
-export const COVER_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 
 export type CoverGenEnv = { DB: D1Database; COVERS: R2Bucket; AI?: Ai };
 
@@ -27,7 +25,7 @@ export async function generateCover(env: CoverGenEnv, id: string): Promise<Gener
   }
   let image: string | undefined;
   try {
-    ({ image } = await env.AI.run(COVER_MODEL, { prompt: coverPrompt(recipe), steps: 8 }));
+    image = await drawCover(env.AI, recipe);
   } catch (e) {
     console.warn(`cover generation failed for ${id}`, e);
     return { status: "unavailable", reason: "model_error" };

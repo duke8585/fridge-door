@@ -84,6 +84,11 @@ export function factorForYield(baseAmount: number | undefined, target: number): 
   return target / baseAmount;
 }
 
+/** Undo factorForYield without displaying floating-point noise such as 28.999999999999996. */
+export function scaledYieldAmount(baseAmount: number, factor: number): number {
+  return Number((baseAmount * factor).toPrecision(12));
+}
+
 const FRACTIONS: Record<string, string> = { "0.25": "¼", "0.5": "½", "0.75": "¾" };
 
 /** "1.5" -> "1½" for spoons and counts, plain decimals otherwise. */
@@ -91,7 +96,7 @@ export function formatNumber(n: number, unit?: MetricUnit): string {
   const useFractions = unit === undefined || unit === "tsp" || unit === "tbsp" || unit === "piece" || unit === "clove";
   if (useFractions) {
     const whole = Math.floor(n);
-    const frac = FRACTIONS[String(roundTo(n - whole, 0.25))];
+    const frac = FRACTIONS[String(n - whole)];
     if (frac) return whole === 0 ? frac : `${whole}${frac}`;
   }
   // kg/l keep gram precision so an unscaled "1234 g" -> "1.234 kg" loses nothing.

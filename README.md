@@ -27,7 +27,8 @@ The screenshots show the demo data from `seed/seed.sql` (`npm run dev` loads it)
   without it recipes keep the placeholder. Existing recipes can be given one with a backfill
   (docs/DEPLOY.md, "Generated covers").
 - **Scaling** by servings or by factor, with per-unit rounding and g/ml promoted to kg/l.
-  Changing the serving count shows the same multiplier badge as the shopping list, such as ×1½.
+  Changing the serving count shows the same multiplier as the shopping list. Exact quarters
+  use fractions (×2¼), while 22 buns from a batch of 10 shows ×2.2.
 - **Cooking mode**: bigger text, screen kept awake, tap to tick off steps and ingredients. Steps
   always show the amount of each ingredient they name, at the current scale, right after the word.
   A step that names a section ("blend the sauce ingredients") lists that section once, unless the
@@ -56,8 +57,10 @@ The screenshots show the demo data from `seed/seed.sql` (`npm run dev` loads it)
   Search, filters and sort stay while the app is open: Back, "← Recipes" and the logo all return to
   the same list. "clear" resets them, and reopening the app starts on Modified, unfiltered.
 - **Shopping list** shared by the household, filled from a recipe at its current scale. A scaled
-  recipe's lines carry a small "×2" chip, and so does its chip at the top ("×1 ×2" when it was
-  added twice at different scales). The markdown download keeps the chip as "(×2)". Items
+  recipe shows its yield, multiplier and ingredient count separately, e.g. "22 buns ×2.2 19 items".
+  Tap its name to reopen that batch size. When the same recipe was added at different scales,
+  the summary shows each multiplier and you can tap an ingredient's recipe link to open its batch.
+  The markdown download keeps the multiplier as "(×2)". Items
   are grouped by ingredient base ("red apple" and "apples" are one "apple") under aisle headings,
   in one household aisle order that anyone can reorder. Staples such as water and ice sit
   last under "Likely at home". "change category" on an item is permanent and shared: it moves the

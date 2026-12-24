@@ -1,15 +1,17 @@
-import { type FormEvent, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { AISLES, aisleLabel, completeAisleOrder, isAisle, resolveLocal, singularKey } from "../../shared/catalogue";
 import { parseIngredientLine } from "../../shared/parse";
-import { formatQty } from "../../shared/scale";
+import { formatQty, scaledYieldAmount } from "../../shared/scale";
 import { byAisle, groupShopping, nextTimestamp, recipeScaleLabel, scaleLabel } from "../../shared/shopping";
 import { useArmed } from "../lib/armed";
 import { newId } from "../lib/id";
 import { Link } from "../lib/router";
+import { shoppingRecipeHref } from "../lib/scaleParams";
 import { downloadText, shoppingToMarkdown } from "../lib/shoppingMarkdown";
 import { useSignal } from "../lib/signal";
 import { aisleOrder, setAisleOrder } from "../store/aisles";
 import { catalogue } from "../store/catalogue";
+import { loadSummaries, summaries } from "../store/recipes";
 import { addShoppingItems, clearAll, clearChecked, moveToAisle, removeItem, removeRecipe, setGroupChecked, shopping, toggleItem } from "../store/shopping";
 
 export function useUncheckedCount(): number {
@@ -19,6 +21,10 @@ export function useUncheckedCount(): number {
 
 export function ShoppingList({ onNavigate }: { onNavigate?: () => void }) {
   const items = useSignal(shopping);
+  const recipeSummaries = useSignal(summaries);
+  useEffect(() => {
+    if (!recipeSummaries) void loadSummaries();
+  }, [recipeSummaries]);
   const cat = useSignal(catalogue);
   const order = useSignal(aisleOrder);
   const groups = useMemo(() => groupShopping(items.values(), cat), [items, cat]);
@@ -92,22 +98,36 @@ export function ShoppingList({ onNavigate }: { onNavigate?: () => void }) {
 
       {recipes.length > 0 && (
         <ul className="chips list-recipes" aria-label="Recipes on the list">
-          {recipes.map(([id, r]) => (
-            <li key={id} className={`chip${armed === id ? " armed" : ""}`}>
-              <Link href={`/recipes/${id}`} onClick={onNavigate}>
-                {r.title}
-              </Link>
-              {recipeScaleLabel(r.scales) && <span className="scale-chip">{recipeScaleLabel(r.scales)}</span>}
-              <span className="muted small">{r.n}</span>
-              <button
-                type="button"
-                aria-label={armed === id ? `Tap again to remove ${r.title} from the list` : `Remove ${r.title} from the list`}
-                onClick={() => tap(id) && void removeRecipe(id)}
-              >
-                {armed === id ? "remove?" : "×"}
-              </button>
-            </li>
-          ))}
+          {recipes.map(([id, r]) => {
+            const scale = r.scales.size === 1 ? [...r.scales][0] : undefined;
+            const label = recipeScaleLabel(r.scales);
+            const yieldInfo = recipeSummaries?.find((recipe) => recipe.id === id)?.yield;
+            return (
+              <li key={id} className={`chip${armed === id ? " armed" : ""}`}>
+                <Link href={shoppingRecipeHref(id, scale)} onClick={onNavigate}>
+                  <span className="shopping-title">{r.title}</span>
+                  <span className="muted small shopping-details">
+                    {yieldInfo && scale !== undefined && (
+                      <span>
+                        {scaledYieldAmount(yieldInfo.amount, scale)} {yieldInfo.unit}
+                      </span>
+                    )}
+                    {label && <span className="scale-chip">{label}</span>}
+                    <span>
+                      {r.n} {r.n === 1 ? "item" : "items"}
+                    </span>
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  aria-label={armed === id ? `Tap again to remove ${r.title} from the list` : `Remove ${r.title} from the list`}
+                  onClick={() => tap(id) && void removeRecipe(id)}
+                >
+                  {armed === id ? "remove?" : "×"}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -183,7 +203,7 @@ export function ShoppingList({ onNavigate }: { onNavigate?: () => void }) {
                                     <>
                                       {" - "}
                                       {l.recipe_id ? (
-                                        <Link href={`/recipes/${l.recipe_id}`} onClick={onNavigate}>
+                                        <Link href={shoppingRecipeHref(l.recipe_id, l.scale)} onClick={onNavigate}>
                                           {l.recipe_title}
                                         </Link>
                                       ) : (

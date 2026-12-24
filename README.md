@@ -14,6 +14,10 @@ The screenshots show the demo data from `seed/seed.sql` (`npm run dev` loads it)
 
 ## Features
 
+- **Help** opens from the question mark in the header. Try combining courses and a diet on
+  sample recipes without changing your filters. The guide also covers shared tags, personal
+  bookmarks, archiving, shopping and cooking. It opens in a new tab during editing or import
+  so you can keep your draft.
 - **Recipes** with structured ingredients in sections, ranges ("2-3 cloves"), markdown steps and
   notes, yield, total and active time, source link and a cover image with a chosen focal point.
   A recipe without a cover shows up to three initials of its title ("Air-fryer crispy tofu" is

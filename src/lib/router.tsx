@@ -1,7 +1,7 @@
 import type { AnchorHTMLAttributes, MouseEvent } from "react";
 import { signal, useSignal } from "./signal";
 
-/** ~30-line history router: enough for 5 routes, no dependency. */
+/** Small history router with no dependency. */
 const path = signal(location.pathname + location.search);
 window.addEventListener("popstate", () => path.set(location.pathname + location.search));
 
@@ -32,6 +32,7 @@ export type Route =
   | { name: "edit"; id: string }
   | { name: "history"; id: string }
   | { name: "shopping" }
+  | { name: "help" }
   | { name: "notFound" };
 
 export function matchRoute(full: string): Route {
@@ -40,6 +41,7 @@ export function matchRoute(full: string): Route {
   if (p === "/") return { name: "list" };
   if (p === "/bookmarks") return { name: "bookmarks" };
   if (p === "/shopping") return { name: "shopping" };
+  if (p === "/help") return { name: "help" };
   if (p === "/import") return { name: "import" };
   if (p === "/recipes/new") return { name: "new", importToken: new URLSearchParams(query).get("import") ?? undefined };
   let m = p.match(/^\/recipes\/([^/]+)\/edit$/);
@@ -51,12 +53,12 @@ export function matchRoute(full: string): Route {
   return { name: "notFound" };
 }
 
-export function Link(props: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
+export function Link({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
   const onClick = (e: MouseEvent<HTMLAnchorElement>): void => {
     props.onClick?.(e);
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || props.target) return;
     e.preventDefault();
-    navigate(props.href);
+    navigate(href);
   };
-  return <a {...props} onClick={onClick} />;
+  return <a href={href} {...props} onClick={onClick} />;
 }

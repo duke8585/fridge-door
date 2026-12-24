@@ -269,6 +269,13 @@ risky migration, note a D1 restore point with `npx wrangler d1 time-travel info 
 Clients update themselves: the service worker fetches the new build and the next page load uses
 it. Older clients and their offline queues keep syncing, since new fields are optional.
 
+### Check in-app help
+
+After signing in, tap **?** in the header or visit `/help`. The demo starts with two breakfast
+recipes. Select **main** to see three matches, then **vegan** to see two. Return to **Recipes**
+and check that the original filters still apply. The examples ship with the app and require
+no database changes or seed data.
+
 ## Renaming storage
 
 D1 databases and R2 buckets cannot be renamed. To move to a new name, copy the data into new

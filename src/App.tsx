@@ -3,6 +3,7 @@ import { Drawer } from "./components/Drawer";
 import { Header } from "./components/Header";
 import { ShoppingList } from "./components/ShoppingList";
 import { Link, matchRoute, navigate, usePath } from "./lib/router";
+import { HelpPage } from "./pages/HelpPage";
 import { ImportPage } from "./pages/ImportPage";
 import { RecipeEditor } from "./pages/RecipeEditor";
 import { RecipeHistory } from "./pages/RecipeHistory";
@@ -20,6 +21,7 @@ export function App() {
   return (
     <>
       <Header
+        helpInNewTab={route.name === "new" || route.name === "edit" || route.name === "import"}
         onOpenShopping={() => {
           if (route.name === "shopping") window.scrollTo(0, 0);
           else if (sidePanel.matches) setDrawer(true);
@@ -33,6 +35,7 @@ export function App() {
       {route.name === "new" && <RecipeEditor key={`new-${route.importToken ?? ""}`} importToken={route.importToken} />}
       {route.name === "import" && <ImportPage />}
       {route.name === "shopping" && <ShoppingPage />}
+      {route.name === "help" && <HelpPage />}
       {route.name === "notFound" && (
         <main className="page">
           <p>

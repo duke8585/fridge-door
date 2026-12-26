@@ -4,6 +4,7 @@ import { AISLE_IDS, buildCatalogue, type CatalogueData, storedName } from "../sh
 import { COVER_KEY, COVER_TYPES, contentHash, MAX_COVER_BYTES, parseFocusParam } from "../shared/cover";
 import { diffRecipes, type Revision, type RevisionListItem, restoredContent, summarizeDiff } from "../shared/revisions";
 import {
+  type AuthProvider,
   type Comment,
   CommentInputSchema,
   CoverFocusPatchSchema,
@@ -11,6 +12,7 @@ import {
   ImportRecordSchema,
   type ImportResult,
   MAX_TAGS,
+  type MeResponse,
   type RecipeDetail,
   RecipeInputSchema,
   type ShoppingItem,
@@ -25,27 +27,30 @@ import {
 } from "../shared/schema";
 import { searchRecipes } from "../shared/search";
 import { applyTagDelta } from "../shared/tags";
-import { type AuthEnv, authRoutes, PUBLIC_PATHS, renewSession, requestUser, unauthenticated, users } from "./auth";
+import { type AuthEnv, authRoutes, PUBLIC_PATHS, renewSession, requestAuth, requestUser, unauthenticated, users } from "./auth";
 import { backfillBases, placeShopping, resolveRecipe } from "./catalogue";
 import { generateCover } from "./coverGen";
 import { storeCover } from "./covers";
 import * as repo from "./repo";
+import * as shopping from "./shopping";
 import { importFromUrl, importStatus, saveImported } from "./urlImport";
 
 /**
  * ANTHROPIC_API_KEY (secret) enables AI import from a link; without it imports are filled without AI.
  * AI (Workers AI binding) enables generated covers; without it recipes keep the placeholder.
+ * REPO_URL (optional var) drives the top-bar GitHub link via GET /api/me.
  */
-export type Bindings = { DB: D1Database; COVERS: R2Bucket; ASSETS: Fetcher; ANTHROPIC_API_KEY?: string; AI?: Ai } & AuthEnv;
-export type Env = { Bindings: Bindings; Variables: { user: User } };
+export type Bindings = { DB: D1Database; COVERS: R2Bucket; ASSETS: Fetcher; ANTHROPIC_API_KEY?: string; AI?: Ai; REPO_URL?: string } & AuthEnv;
+export type Env = { Bindings: Bindings; Variables: { user: User; provider: AuthProvider | null } };
 
 const app = new Hono<Env>().basePath("/api");
 
 /** The acting user comes from the session cookie (or the import bearer token), never from the client. */
 app.use("*", async (c, next) => {
-  const user = await requestUser(c.req.raw, c.env);
-  if (!user) return c.json({ error: "auth_required" }, 401, { "cache-control": "no-store" });
-  c.set("user", user);
+  const auth = await requestAuth(c.req.raw, c.env);
+  if (!auth) return c.json({ error: "auth_required" }, 401, { "cache-control": "no-store" });
+  c.set("user", auth.user);
+  c.set("provider", auth.provider);
   await next();
 });
 
@@ -78,7 +83,17 @@ const newId = (prefix = ""): string => prefix + crypto.randomUUID().slice(0, 8);
 const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
 
 // ---------- identity ----------
-app.get("/me", (c) => c.json({ user: c.get("user") }));
+app.get("/me", (c) =>
+  c.json(
+    {
+      user: c.get("user"),
+      provider: c.get("provider"),
+      repoUrl: c.env.REPO_URL || null,
+    } satisfies MeResponse,
+    200,
+    { "cache-control": "no-store" },
+  ),
+);
 
 // ---------- recipes ----------
 app.get("/recipes", async (c) => {
@@ -349,18 +364,16 @@ const AddItemSchema = ShoppingItemSchema.omit({ id: true, updated_at: true, chec
 app.post("/shopping", async (c) => {
   const body = await parseBody(c, AddItemSchema);
   if (!body.ok) return body.res;
-  const [item] = await placeShopping(c.env, [{ ...body.data, id: newId("s-"), checked: false, updated_at: now() }]);
-  await repo.applyShopping(c.env.DB, [item!]);
-  return c.json(item, 201);
+  const added = await shopping.addShoppingItems(c.env, [body.data], new Date(), () => newId("s-"));
+  if (!added.ok) return c.json<ValidationErrorBody>({ error: "validation", fields: { _: added.errors.join("; ") } }, 400);
+  return c.json(added.items[0], 201);
 });
 
 app.patch("/shopping/:id", async (c) => {
-  const existing = await repo.getShopping(c.env.DB, c.req.param("id"));
-  if (!existing || existing.deleted) return c.json({ error: "not_found" }, 404);
   const body = await parseBody(c, z.object({ checked: z.boolean().optional(), deleted: z.boolean().optional() }));
   if (!body.ok) return body.res;
-  const next: ShoppingItem = { ...existing, ...body.data, updated_at: now() };
-  await repo.applyShopping(c.env.DB, [next]);
+  const next = await shopping.patchShoppingItem(c.env.DB, c.req.param("id"), body.data);
+  if (!next) return c.json({ error: "not_found" }, 404);
   return c.json(next);
 });
 

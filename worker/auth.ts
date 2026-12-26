@@ -11,7 +11,7 @@
  *   browsers fetch the manifest without cookies.
  */
 import { z } from "zod";
-import { type User, UserSchema } from "../shared/schema";
+import { type AuthProvider, type User, UserSchema } from "../shared/schema";
 import {
   b64url,
   constantTimeEqual,
@@ -28,7 +28,6 @@ import {
   STATE_MAX_AGE_S,
   signSession,
   signState,
-  verifySession,
   verifyState,
 } from "./session";
 
@@ -325,7 +324,11 @@ export async function authRoutes(req: Request, env: AuthEnv, nowMs: number = Dat
     const user = form?.get("user");
     const next = form?.get("next");
     if (typeof user !== "string" || !users(env).includes(user)) return errorPage(400, "Pick one of the users.", "/");
-    return redirect(safeNext(typeof next === "string" ? next : "/"), [cookie(SESSION_COOKIE, await signSession(secret, user, nowMs), SESSION_MAX_AGE_S)], 303);
+    return redirect(
+      safeNext(typeof next === "string" ? next : "/"),
+      [cookie(SESSION_COOKIE, await signSession(secret, user, nowMs, "dev"), SESSION_MAX_AGE_S)],
+      303,
+    );
   }
 
   const m = path.match(/^\/auth\/(google|github)\/(start|callback)$/);
@@ -369,14 +372,19 @@ export async function authRoutes(req: Request, env: AuthEnv, nowMs: number = Dat
   }
   headers.set("location", next);
   headers.set("cache-control", "no-store");
-  headers.append("set-cookie", cookie(SESSION_COOKIE, await signSession(secret, user, nowMs), SESSION_MAX_AGE_S));
+  headers.append("set-cookie", cookie(SESSION_COOKIE, await signSession(secret, user, nowMs, m[1] as AuthProvider), SESSION_MAX_AGE_S));
   return new Response(null, { status: 302, headers });
+}
+
+/** The session's user and SSO provider while the user is still in LOGINS, so removing someone ends their sessions. */
+export async function sessionInfo(req: Request, env: AuthEnv, nowMs: number = Date.now()): Promise<{ user: User; provider: AuthProvider | null } | null> {
+  const session = await readSession(readCookie(req, SESSION_COOKIE), env.SESSION_SECRET, nowMs);
+  return session && users(env).includes(session.user) ? { user: session.user, provider: session.provider } : null;
 }
 
 /** The session's user while they are still in LOGINS, so removing someone ends their sessions. */
 export async function sessionUser(req: Request, env: AuthEnv, nowMs: number = Date.now()): Promise<User | null> {
-  const user = await verifySession(readCookie(req, SESSION_COOKIE), env.SESSION_SECRET, nowMs);
-  return user && users(env).includes(user) ? user : null;
+  return (await sessionInfo(req, env, nowMs))?.user ?? null;
 }
 
 /**
@@ -388,18 +396,28 @@ export async function renewSession(req: Request, env: AuthEnv, res: Response, no
   const session = await readSession(readCookie(req, SESSION_COOKIE), env.SESSION_SECRET, nowMs);
   if (!session || session.leftS > SESSION_MAX_AGE_S - SESSION_RENEW_AFTER_S || !users(env).includes(session.user) || res.status === 401) return res;
   const renewed = new Response(res.body, res);
-  renewed.headers.append("set-cookie", cookie(SESSION_COOKIE, await signSession(env.SESSION_SECRET!, session.user, nowMs), SESSION_MAX_AGE_S));
+  renewed.headers.append(
+    "set-cookie",
+    cookie(SESSION_COOKIE, await signSession(env.SESSION_SECRET!, session.user, nowMs, session.provider ?? undefined), SESSION_MAX_AGE_S),
+  );
   return renewed;
 }
 
-/** The acting user: the session, or on the import routes a matching IMPORT_TOKEN bearer. Never anything the client claims. */
-export async function requestUser(req: Request, env: AuthEnv, nowMs: number = Date.now()): Promise<User | null> {
-  const session = await sessionUser(req, env, nowMs);
+/** The acting user and SSO provider: the session, or on the import routes a matching IMPORT_TOKEN bearer. Never anything the client claims. */
+export async function requestAuth(req: Request, env: AuthEnv, nowMs: number = Date.now()): Promise<{ user: User; provider: AuthProvider | null } | null> {
+  const session = await sessionInfo(req, env, nowMs);
   if (session) return session;
   const bearer = req.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1];
   if (!bearer || !env.IMPORT_TOKEN || req.method !== "PUT") return null;
   if (!BEARER_ROUTES.some((r) => r.test(new URL(req.url).pathname))) return null;
-  return (await constantTimeEqual(bearer, env.IMPORT_TOKEN)) ? (users(env)[0] ?? null) : null;
+  if (!(await constantTimeEqual(bearer, env.IMPORT_TOKEN))) return null;
+  const first = users(env)[0];
+  return first ? { user: first, provider: null } : null;
+}
+
+/** The acting user: the session, or on the import routes a matching IMPORT_TOKEN bearer. Never anything the client claims. */
+export async function requestUser(req: Request, env: AuthEnv, nowMs: number = Date.now()): Promise<User | null> {
+  return (await requestAuth(req, env, nowMs))?.user ?? null;
 }
 
 /** Response for a request without a valid session (non-/api; Hono answers /api with 401 JSON). */

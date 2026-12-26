@@ -163,8 +163,10 @@ export async function placeShopping(env: AiEnv, items: readonly ShoppingItem[]):
   );
   return items.map((i) => {
     if (i.deleted || (i.base && i.aisle)) return i;
-    const base = i.base ?? places.get(i.item)!.base;
-    return { ...i, base, aisle: cat.aisles.get(base) ?? places.get(i.item)?.aisle ?? "other" };
+    const resolvedBase = i.base ?? places.get(i.item)!.base;
+    const base = resolvedBase.length <= 60 ? resolvedBase : undefined;
+    const aisle = cat.aisles.get(resolvedBase) ?? places.get(i.item)?.aisle ?? "other";
+    return { ...i, base, aisle };
   });
 }
 

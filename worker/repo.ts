@@ -558,6 +558,11 @@ export async function getShopping(db: D1Database, id: string): Promise<ShoppingI
   return row ? rowToShopping(row) : null;
 }
 
+export async function listLiveShopping(db: D1Database): Promise<ShoppingItem[]> {
+  const { results } = await db.prepare("SELECT * FROM shopping_items WHERE deleted = 0 ORDER BY rev").all<ShoppingRow>();
+  return results.map(rowToShopping);
+}
+
 // ---------- import from a link: rate limit, token usage, AI availability ----------
 /** Imports by `user` after `since`, and the oldest of them (to say when the next one is allowed). */
 export async function urlImportsSince(db: D1Database, user: User, since: string): Promise<{ count: number; oldest: string | null }> {

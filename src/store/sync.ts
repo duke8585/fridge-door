@@ -4,7 +4,7 @@ import { upgradeTag } from "../../shared/tags";
 import { ApiError, AuthError, api, NetworkError } from "../lib/api";
 import { recipesToKeep } from "../lib/offlineRecipes";
 import { signal } from "../lib/signal";
-import { currentUser, refreshUser } from "../lib/user";
+import { currentUser, refreshUser, userKnown } from "../lib/user";
 import { applyRemoteAisleOrder } from "./aisles";
 import { refreshCatalogue } from "./catalogue";
 import { kvGet, kvSet, type QueuedOp } from "./idb";
@@ -66,6 +66,7 @@ async function syncOnce(): Promise<void> {
       if (!listOp(op)) await pushOne(op);
     }
     syncStatus.set({ online: true, syncing: false, lastOkAt: new Date().toISOString() });
+    if (!userKnown.get()) void refreshUser();
   } catch (e) {
     const offline = e instanceof NetworkError;
     const authRequired = e instanceof AuthError;

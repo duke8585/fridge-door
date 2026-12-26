@@ -12,6 +12,7 @@ import {
 } from "../../shared/revisions";
 import type { Recipe } from "../../shared/schema";
 import { AuthError, api, NetworkError } from "../lib/api";
+import { useArmed } from "../lib/armed";
 import { Link } from "../lib/router";
 import { useSignal } from "../lib/signal";
 import { detailSignal, loadRecipe, replaceRecipe } from "../store/recipes";
@@ -44,6 +45,7 @@ export function RecipeHistory({ id }: { id: string }) {
   const [selected, setSelected] = useState<Revision>();
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const restoreArm = useArmed<number>();
   const path = `/recipes/${encodeURIComponent(id)}/revisions`;
 
   const loadList = useCallback(async (): Promise<void> => {
@@ -60,6 +62,7 @@ export function RecipeHistory({ id }: { id: string }) {
   }, [id, loadList]);
 
   const select = async (rev: RevisionListItem): Promise<void> => {
+    restoreArm.disarm();
     setMessage(undefined);
     try {
       setSelected(await api<Revision>(`${path}/${rev.id}`));
@@ -69,8 +72,6 @@ export function RecipeHistory({ id }: { id: string }) {
   };
 
   const restore = async (rev: Revision): Promise<void> => {
-    if (!confirm(`Restore the version from ${when(rev.created_at)}? The current content and tags are replaced; the current version stays in the history.`))
-      return;
     setBusy(true);
     setMessage(undefined);
     try {
@@ -124,10 +125,33 @@ export function RecipeHistory({ id }: { id: string }) {
           ) : (
             <>
               <DiffView diff={diffRecipes(contentOf(recipe), restoredContent(selected.snapshot))} />
-              <button type="button" className="primary" disabled={busy || !online} onClick={() => void restore(selected)}>
-                {busy ? "Restoring..." : "Restore this version"}
-              </button>
-              {!online && <span className="muted small"> Needs a connection.</span>}
+              <div className="armed-anchor">
+                <div className="row wrap gap">
+                  <button
+                    type="button"
+                    {...restoreArm.armProps(selected.id)}
+                    className={restoreArm.armed === selected.id ? "danger armed-btn" : "primary"}
+                    disabled={busy || !online}
+                    onClick={() => {
+                      if (restoreArm.tap(selected.id)) void restore(selected);
+                    }}
+                  >
+                    <span className="armed-label">
+                      <span className="armed-measure" aria-hidden="true">
+                        Restore this version?
+                      </span>
+                      <span>{busy ? "Restoring..." : restoreArm.armed === selected.id ? "Restore this version?" : "Restore this version"}</span>
+                    </span>
+                  </button>
+                  {!online && <span className="muted small">Needs a connection.</span>}
+                </div>
+                {restoreArm.armed === selected.id && (
+                  <p className="notice armed-note" role="status">
+                    Tap again to restore the version from {when(selected.created_at)}. The current content and tags are replaced; the current version stays in
+                    the history.
+                  </p>
+                )}
+              </div>
             </>
           )}
         </section>

@@ -1,8 +1,8 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Drawer } from "./components/Drawer";
 import { Header } from "./components/Header";
 import { ShoppingList } from "./components/ShoppingList";
-import { Link, matchRoute, navigate, usePath } from "./lib/router";
+import { Link, matchRoute, navigate, scrollToHash, usePath } from "./lib/router";
 import { HelpPage } from "./pages/HelpPage";
 import { ImportPage } from "./pages/ImportPage";
 import { RecipeEditor } from "./pages/RecipeEditor";
@@ -15,9 +15,13 @@ import { ShoppingPage } from "./pages/ShoppingPage";
 const sidePanel = matchMedia("(min-width: 48rem)");
 
 export function App() {
-  const route = matchRoute(usePath());
+  const fullPath = usePath();
+  const route = matchRoute(fullPath);
   const [drawer, setDrawer] = useState(false);
   const close = useCallback(() => setDrawer(false), []);
+  useEffect(() => {
+    scrollToHash(fullPath);
+  }, [fullPath]);
   return (
     <>
       <Header

@@ -63,7 +63,7 @@ export function ShoppingList({ onNavigate }: { onNavigate?: () => void }) {
     return [...m].sort((a, b) => (a[1].first < b[1].first ? -1 : 1));
   }, [live]);
   // shared list: removing a recipe or clearing everything also clears it on the other phone, so both take two taps
-  const { armed, tap } = useArmed<string>();
+  const { armed, tap, armProps } = useArmed<string>();
   const ALL = "\u0000all";
 
   const add = (e: FormEvent): void => {
@@ -120,6 +120,7 @@ export function ShoppingList({ onNavigate }: { onNavigate?: () => void }) {
                 </Link>
                 <button
                   type="button"
+                  {...armProps(id)}
                   aria-label={armed === id ? `Tap again to remove ${r.title} from the list` : `Remove ${r.title} from the list`}
                   onClick={() => tap(id) && void removeRecipe(id)}
                 >
@@ -163,7 +164,12 @@ export function ShoppingList({ onNavigate }: { onNavigate?: () => void }) {
                         change category
                       </button>
                       {!showLines && (
-                        <button type="button" className="icon ghost" aria-label="Remove" onClick={() => void removeItem(g.lines[0]!.id)}>
+                        <button
+                          type="button"
+                          className="icon ghost"
+                          aria-label={`Remove ${g.key} from shopping list`}
+                          onClick={() => void removeItem(g.lines[0]!.id)}
+                        >
                           ×
                         </button>
                       )}
@@ -214,7 +220,12 @@ export function ShoppingList({ onNavigate }: { onNavigate?: () => void }) {
                                   )}
                                 </span>
                               </label>
-                              <button type="button" className="icon ghost" aria-label="Remove" onClick={() => void removeItem(l.id)}>
+                              <button
+                                type="button"
+                                className="icon ghost"
+                                aria-label={`Remove ${l.item} from shopping list`}
+                                onClick={() => void removeItem(l.id)}
+                              >
                                 ×
                               </button>
                             </li>
@@ -237,7 +248,7 @@ export function ShoppingList({ onNavigate }: { onNavigate?: () => void }) {
               Clear checked
             </button>
           )}
-          <button type="button" className={armed === ALL ? "danger" : "secondary"} onClick={() => tap(ALL) && void clearAll()}>
+          <button type="button" {...armProps(ALL)} className={armed === ALL ? "danger armed-btn" : "secondary"} onClick={() => tap(ALL) && void clearAll()}>
             {armed === ALL ? `Tap again to clear ${live.length} items` : "Clear all"}
           </button>
         </div>

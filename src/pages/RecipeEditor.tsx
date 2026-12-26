@@ -8,6 +8,7 @@ import { AI_UNAVAILABLE_TEXT, type UrlImportError, type UrlImportSaved } from ".
 import { Markdown } from "../components/Markdown";
 import { TagInput } from "../components/TagInput";
 import { ApiError, AuthError, api, NetworkError } from "../lib/api";
+import { useArmed } from "../lib/armed";
 import {
   type DraftSection,
   deleteEmptyRow,
@@ -27,7 +28,7 @@ import { addTag } from "../lib/tagInput";
 import { currentUser } from "../lib/user";
 import { dropImport, type PendingImport, takeImport } from "../store/importDraft";
 import { detailSignal, loadRecipe, replaceRecipe, setBookmark, setCoverFocus } from "../store/recipes";
-import { LoadErrorNotice } from "./RecipeView";
+import { LoadErrorNotice, setRecipeNotice } from "./RecipeView";
 
 // ---------- draft model (strings while typing, converted on save) ----------
 type Draft = {
@@ -172,6 +173,7 @@ function EditorForm({
   const user = useSignal(currentUser);
   // an imported recipe is usually one you want to find again
   const [bookmarkIt, setBookmarkIt] = useState(true);
+  const sectionArm = useArmed<string>();
   const inputs = useRef(new Map<string, HTMLElement>());
   const [focusKey, setFocusKey] = useState<string>();
 
@@ -223,7 +225,8 @@ function EditorForm({
   const smartSplit = (si: number, ri: number): void =>
     updateSection(si, (s) => ({ ...s, rows: s.rows.map((r, i) => (i === ri ? (smartSplitRow(r) ?? r) : r)) }));
 
-  const moveSection = (si: number, dir: -1 | 1): void =>
+  const moveSection = (si: number, dir: -1 | 1): void => {
+    sectionArm.disarm();
     setDraft((d) => {
       const t = si + dir;
       if (t < 0 || t >= d.sections.length) return d;
@@ -231,6 +234,7 @@ function EditorForm({
       [sections[si], sections[t]] = [sections[t]!, sections[si]!];
       return { ...d, sections };
     });
+  };
 
   /**
    * Row keyboard: Enter inserts a row below (splitting a whole line typed into Item first),
@@ -292,7 +296,7 @@ function EditorForm({
     await replaceRecipe({ recipe: saved.recipe, comments: saved.comments });
     dropImport(imported.token);
     if (bookmarkIt) await setBookmark(saved.recipe.id, user, true);
-    if (saved.cover_error) alert(`The recipe was saved, but the cover could not be downloaded: ${saved.cover_error}`);
+    if (saved.cover_error) setRecipeNotice(saved.recipe.id, `The recipe was saved, but the cover could not be downloaded: ${saved.cover_error}`);
     navigate(`/recipes/${saved.recipe.id}`, { replace: true });
   };
 
@@ -396,112 +400,130 @@ function EditorForm({
         it, Alt+↑/↓ moves a row.
       </p>
       {err("sections") && <p className="error">{err("sections")}</p>}
-      {draft.sections.map((s, si) => (
-        <fieldset key={s.key} className="section-edit">
-          <div className="section-head">
-            <input
-              className="section-title"
-              value={s.title}
-              placeholder={draft.sections.length > 1 ? "Section title, e.g. For the sauce" : "Section title (optional)"}
-              onChange={(e) => updateSection(si, (x) => ({ ...x, title: e.target.value }))}
-              aria-label="Section title"
-            />
-            <button type="button" className="icon ghost" onClick={() => moveSection(si, -1)} disabled={si === 0} aria-label="Move section up">
-              ↑
-            </button>
-            <button
-              type="button"
-              className="icon ghost"
-              onClick={() => moveSection(si, 1)}
-              disabled={si === draft.sections.length - 1}
-              aria-label="Move section down"
-            >
-              ↓
-            </button>
-            <button
-              type="button"
-              className="icon ghost danger"
-              aria-label="Remove section"
-              onClick={() => {
-                if (s.rows.some((r) => !isEmptyRow(r)) && !confirm("Remove section and its ingredients?")) return;
-                setDraft((d) => ({
-                  ...d,
-                  sections: d.sections.length > 1 ? d.sections.filter((_, i) => i !== si) : [{ key: k(), title: "", rows: [emptyRow()] }],
-                }));
-              }}
-            >
-              ×
-            </button>
-          </div>
-
-          {s.rows.map((r, ri) => {
-            const p = paths.get(r.key);
-            const fe = (f: Field): string | undefined => (p ? err(`${p}.${f}`) : undefined);
-            const rowErr = p ? err(p) : undefined;
-            const common = (f: Field) => ({
-              ref: reg(`${r.key}:${f}`),
-              value: r[f],
-              onKeyDown: onRowKey(si, ri, f),
-              "aria-label": f,
-              "aria-invalid": fe(f) ? true : undefined,
-              className: fe(f) ? "invalid" : undefined,
-            });
-            return (
-              <div key={r.key} className="ing-row">
-                <input {...common("qty")} inputMode="decimal" placeholder="qty" onChange={(e) => updateRow(si, ri, "qty", e.target.value)} />
-                <input {...common("qtyMax")} inputMode="decimal" placeholder="max" onChange={(e) => updateRow(si, ri, "qtyMax", e.target.value)} />
-                <select {...common("unit")} onChange={(e) => updateRow(si, ri, "unit", e.target.value)}>
-                  <option value="">-</option>
-                  {METRIC_UNITS.map((u) => (
-                    <option key={u} value={u}>
-                      {u}
-                    </option>
-                  ))}
-                </select>
+      {draft.sections.map((s, si) => {
+        const filledCount = s.rows.filter((r) => !isEmptyRow(r)).length;
+        const removeArmed = sectionArm.armed === s.key;
+        return (
+          <fieldset key={s.key} className="section-edit">
+            <div className="armed-anchor">
+              <div className="section-head">
                 <input
-                  {...common("item")}
-                  className={`item ${fe("item") ? "invalid" : ""}`}
-                  placeholder="item"
-                  onChange={(e) => updateRow(si, ri, "item", e.target.value)}
-                  onBlur={() => smartSplit(si, ri)}
-                  onPaste={onItemPaste(si, ri)}
+                  className="section-title"
+                  value={s.title}
+                  placeholder={draft.sections.length > 1 ? "Section title, e.g. For the sauce" : "Section title (optional)"}
+                  onChange={(e) => updateSection(si, (x) => ({ ...x, title: e.target.value }))}
+                  aria-label="Section title"
                 />
-                <input {...common("prep")} className="prep" placeholder="prep" onChange={(e) => updateRow(si, ri, "prep", e.target.value)} />
-                <input
-                  {...common("note")}
-                  className="note"
-                  placeholder="note"
-                  enterKeyHint="next"
-                  onChange={(e) => updateRow(si, ri, "note", e.target.value)}
-                />
-                <div className="row-actions">
-                  <button type="button" className="icon ghost" tabIndex={-1} onClick={() => moveRow(si, ri, -1)} aria-label="Move up">
-                    ↑
-                  </button>
-                  <button type="button" className="icon ghost" tabIndex={-1} onClick={() => moveRow(si, ri, 1)} aria-label="Move down">
-                    ↓
-                  </button>
-                  <button type="button" className="icon ghost danger" tabIndex={-1} onClick={() => removeRow(si, ri)} aria-label="Delete row">
-                    ×
-                  </button>
-                </div>
-                {(rowErr || FIELDS.some(fe)) && (
-                  <p className="error row-error">{[rowErr, ...FIELDS.map((f) => (fe(f) ? `${f}: ${fe(f)}` : undefined))].filter(Boolean).join(" · ")}</p>
-                )}
+                <button type="button" className="icon ghost" onClick={() => moveSection(si, -1)} disabled={si === 0} aria-label="Move section up">
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  className="icon ghost"
+                  onClick={() => moveSection(si, 1)}
+                  disabled={si === draft.sections.length - 1}
+                  aria-label="Move section down"
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  {...sectionArm.armProps(s.key)}
+                  className={`section-remove ${removeArmed ? "danger armed-btn" : "ghost danger"}`}
+                  aria-label={removeArmed ? `Tap again to remove section and its ${filledCount} ingredients` : "Remove section"}
+                  onClick={() => {
+                    if (filledCount > 0 && !sectionArm.tap(s.key)) return;
+                    sectionArm.disarm();
+                    setDraft((d) => ({
+                      ...d,
+                      sections: d.sections.length > 1 ? d.sections.filter((_, i) => i !== si) : [{ key: k(), title: "", rows: [emptyRow()] }],
+                    }));
+                  }}
+                >
+                  <span className="armed-label">
+                    <span className="armed-measure" aria-hidden="true">
+                      Remove?
+                    </span>
+                    <span>{removeArmed ? "Remove?" : "Remove"}</span>
+                  </span>
+                </button>
               </div>
-            );
-          })}
-          <QuickAdd
-            onAdd={(ings) => {
-              const rows = ings.map(rowFromIngredient);
-              updateSection(si, (x) => {
-                const keep = x.rows.filter((r) => !isEmptyRow(r));
-                return { ...x, rows: [...keep, ...rows, emptyRow()] };
+              {removeArmed && (
+                <p className="notice armed-note" role="status">
+                  Tap Remove? again to remove this section and its {filledCount} {filledCount === 1 ? "ingredient" : "ingredients"} from this draft.
+                </p>
+              )}
+            </div>
+
+            {s.rows.map((r, ri) => {
+              const p = paths.get(r.key);
+              const fe = (f: Field): string | undefined => (p ? err(`${p}.${f}`) : undefined);
+              const rowErr = p ? err(p) : undefined;
+              const common = (f: Field) => ({
+                ref: reg(`${r.key}:${f}`),
+                value: r[f],
+                onKeyDown: onRowKey(si, ri, f),
+                "aria-label": f,
+                "aria-invalid": fe(f) ? true : undefined,
+                className: fe(f) ? "invalid" : undefined,
               });
-            }}
-          />
-        </fieldset>
-      ))}
+              return (
+                <div key={r.key} className="ing-row">
+                  <input {...common("qty")} inputMode="decimal" placeholder="qty" onChange={(e) => updateRow(si, ri, "qty", e.target.value)} />
+                  <input {...common("qtyMax")} inputMode="decimal" placeholder="max" onChange={(e) => updateRow(si, ri, "qtyMax", e.target.value)} />
+                  <select {...common("unit")} onChange={(e) => updateRow(si, ri, "unit", e.target.value)}>
+                    <option value="">-</option>
+                    {METRIC_UNITS.map((u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    {...common("item")}
+                    className={`item ${fe("item") ? "invalid" : ""}`}
+                    placeholder="item"
+                    onChange={(e) => updateRow(si, ri, "item", e.target.value)}
+                    onBlur={() => smartSplit(si, ri)}
+                    onPaste={onItemPaste(si, ri)}
+                  />
+                  <input {...common("prep")} className="prep" placeholder="prep" onChange={(e) => updateRow(si, ri, "prep", e.target.value)} />
+                  <input
+                    {...common("note")}
+                    className="note"
+                    placeholder="note"
+                    enterKeyHint="next"
+                    onChange={(e) => updateRow(si, ri, "note", e.target.value)}
+                  />
+                  <div className="row-actions">
+                    <button type="button" className="icon ghost" tabIndex={-1} onClick={() => moveRow(si, ri, -1)} aria-label="Move up">
+                      ↑
+                    </button>
+                    <button type="button" className="icon ghost" tabIndex={-1} onClick={() => moveRow(si, ri, 1)} aria-label="Move down">
+                      ↓
+                    </button>
+                    <button type="button" className="icon ghost danger" tabIndex={-1} onClick={() => removeRow(si, ri)} aria-label="Delete row">
+                      ×
+                    </button>
+                  </div>
+                  {(rowErr || FIELDS.some(fe)) && (
+                    <p className="error row-error">{[rowErr, ...FIELDS.map((f) => (fe(f) ? `${f}: ${fe(f)}` : undefined))].filter(Boolean).join(" · ")}</p>
+                  )}
+                </div>
+              );
+            })}
+            <QuickAdd
+              onAdd={(ings) => {
+                const rows = ings.map(rowFromIngredient);
+                updateSection(si, (x) => {
+                  const keep = x.rows.filter((r) => !isEmptyRow(r));
+                  return { ...x, rows: [...keep, ...rows, emptyRow()] };
+                });
+              }}
+            />
+          </fieldset>
+        );
+      })}
       <button
         type="button"
         className="secondary"

@@ -15,11 +15,12 @@ import { StepText } from "../components/StepText";
 import { TagInput, type TagValue } from "../components/TagInput";
 import { ago, formatDate } from "../lib/ago";
 import { loginHref } from "../lib/api";
+import { useArmed } from "../lib/armed";
 import { newId } from "../lib/id";
 import { Link, replaceSearch } from "../lib/router";
 import { MAX_FACTOR, MAX_SERVINGS, parseFactor, readScale, writeScale } from "../lib/scaleParams";
 import { recipeToText, type ShareResult, shareText } from "../lib/shareText";
-import { useSignal } from "../lib/signal";
+import { signal, useSignal } from "../lib/signal";
 import { stepMarks } from "../lib/stepHtml";
 import { currentUser } from "../lib/user";
 import { catalogue } from "../store/catalogue";
@@ -60,9 +61,17 @@ function useWakeLock(enabled: boolean): boolean {
   return held;
 }
 
+const pendingRecipeNotice = signal<{ id: string; message: string } | null>(null);
+
+/** Queue an inline notice to display on a recipe page after navigation (replaces browser alert()). */
+export function setRecipeNotice(id: string, message: string): void {
+  pendingRecipeNotice.set({ id, message });
+}
+
 export function RecipeView({ id }: { id: string }) {
   const sig = detailSignal(id);
   const state = useSignal(sig);
+  const notice = useSignal(pendingRecipeNotice);
 
   useEffect(() => {
     openRecipes.add(id);
@@ -94,6 +103,16 @@ export function RecipeView({ id }: { id: string }) {
     );
   return (
     <>
+      {notice && notice.id === id && (
+        <div className="page notice-wrap">
+          <p className="notice archived-banner" role="status">
+            <span>{notice.message}</span>
+            <button type="button" className="secondary" onClick={() => pendingRecipeNotice.set(null)}>
+              Dismiss
+            </button>
+          </p>
+        </div>
+      )}
       {state.error && (
         <div className="page notice-wrap">
           <LoadErrorNotice error={state.error} cached />
@@ -137,6 +156,11 @@ function RecipeBody({ recipe, comments }: { recipe: Recipe; comments: Comment[] 
   const [done, setDone] = useState<Set<number>>(new Set());
   const [toast, setToast] = useState<string>();
   const [fullCover, setFullCover] = useState(false);
+  const archiveArm = useArmed<"archive">();
+
+  useEffect(() => {
+    if (cooking) archiveArm.disarm();
+  }, [cooking, archiveArm.disarm]);
 
   const f = recipe.yield ? factorForYield(recipe.yield.amount, servings) : factor;
   const scale = scaleLabel(f);
@@ -202,33 +226,48 @@ function RecipeBody({ recipe, comments }: { recipe: Recipe; comments: Comment[] 
         </div>
         {savedBy.length > 0 && <p className="muted small saved-by">{savedBy.join(" and ")} saved this</p>}
         {recipe.time && <p className="muted time">{formatTime(recipe.time)}</p>}
-        <div className="row wrap gap">
-          {(hasIngredients || hasSteps) && (
-            <button type="button" className={cooking ? "primary" : "secondary"} onClick={() => setCooking(!cooking)}>
-              {cooking ? "Exit cooking mode" : "Cooking mode"}
-            </button>
-          )}
-          {cooking && <span className="muted small">{wake ? "Screen stays on" : "Wake lock unavailable"}</span>}
-          {!cooking && (
-            <>
-              <Link className="button secondary" href={`/recipes/${recipe.id}/edit`}>
-                Edit
-              </Link>
-              <Link className="button secondary" href={`/recipes/${recipe.id}/history`}>
-                History
-              </Link>
-              <ShareButton recipe={recipe} factor={f} />
-              {!archived && (
-                <button
-                  type="button"
-                  className="secondary"
-                  title="Hide it from the recipe list for everyone"
-                  onClick={() => void addTag(recipe.id, user, ARCHIVED_TAG)}
-                >
-                  Archive
-                </button>
-              )}
-            </>
+        <div className="armed-anchor">
+          <div className="row wrap gap">
+            {(hasIngredients || hasSteps) && (
+              <button type="button" className={cooking ? "primary" : "secondary"} onClick={() => setCooking(!cooking)}>
+                {cooking ? "Exit cooking mode" : "Cooking mode"}
+              </button>
+            )}
+            {cooking && <span className="muted small">{wake ? "Screen stays on" : "Wake lock unavailable"}</span>}
+            {!cooking && (
+              <>
+                <Link className="button secondary" href={`/recipes/${recipe.id}/edit`}>
+                  Edit
+                </Link>
+                <Link className="button secondary" href={`/recipes/${recipe.id}/history`}>
+                  History
+                </Link>
+                <ShareButton recipe={recipe} factor={f} />
+                {!archived && (
+                  <button
+                    type="button"
+                    {...archiveArm.armProps("archive")}
+                    className={archiveArm.armed === "archive" ? "danger armed-btn" : "secondary"}
+                    title="Hide this recipe from the list for everyone"
+                    onClick={() => {
+                      if (archiveArm.tap("archive")) void addTag(recipe.id, user, ARCHIVED_TAG);
+                    }}
+                  >
+                    <span className="armed-label">
+                      <span className="armed-measure" aria-hidden="true">
+                        Archive?
+                      </span>
+                      <span>{archiveArm.armed === "archive" ? "Archive?" : "Archive"}</span>
+                    </span>
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+          {archiveArm.armed === "archive" && !cooking && !archived && (
+            <p className="notice armed-note" role="status">
+              Tap Archive? again to hide this recipe from the list for everyone. Nothing is deleted — you can restore it anytime from Archived.
+            </p>
           )}
         </div>
         {archived && !cooking && (

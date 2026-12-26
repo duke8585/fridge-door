@@ -1,15 +1,47 @@
 import type { AnchorHTMLAttributes, MouseEvent } from "react";
 import { signal, useSignal } from "./signal";
 
+const currentPath = (): string => (typeof location !== "undefined" ? location.pathname + location.search + location.hash : "/");
+
 /** Small history router with no dependency. */
-const path = signal(location.pathname + location.search);
-window.addEventListener("popstate", () => path.set(location.pathname + location.search));
+const path = signal(currentPath());
+if (typeof window !== "undefined") {
+  window.addEventListener("popstate", () => path.set(currentPath()));
+}
+
+export function hashOf(full: string): string | null {
+  const i = full.indexOf("#");
+  if (i < 0) return null;
+  const raw = full.slice(i + 1);
+  if (!raw) return null;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+export function scrollToHash(full: string): boolean {
+  const id = hashOf(full);
+  if (!id || typeof document === "undefined") return false;
+  const el = document.getElementById(id);
+  if (!el) return false;
+  el.scrollIntoView();
+  return true;
+}
 
 export function navigate(to: string, opts: { replace?: boolean } = {}): void {
   if (opts.replace) history.replaceState(null, "", to);
   else history.pushState(null, "", to);
-  path.set(to);
-  window.scrollTo(0, 0);
+  const next = currentPath();
+  path.set(next);
+  if (!hashOf(next)) {
+    window.scrollTo(0, 0);
+  } else {
+    requestAnimationFrame(() => {
+      scrollToHash(next);
+    });
+  }
 }
 
 export function usePath(): string {
@@ -20,7 +52,7 @@ export function usePath(): string {
 export function replaceSearch(search: string): void {
   if (search === location.search) return;
   history.replaceState(history.state, "", location.pathname + search + location.hash);
-  path.set(location.pathname + location.search);
+  path.set(currentPath());
 }
 
 export type Route =
@@ -36,7 +68,8 @@ export type Route =
   | { name: "notFound" };
 
 export function matchRoute(full: string): Route {
-  const [pathPart, query = ""] = full.split("?");
+  const noHash = full.split("#")[0]!;
+  const [pathPart, query = ""] = noHash.split("?");
   const p = pathPart!.replace(/\/+$/, "") || "/";
   if (p === "/") return { name: "list" };
   if (p === "/bookmarks") return { name: "bookmarks" };

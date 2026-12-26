@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { parseTag } from "../../shared/tags";
+import type { ArmControlProps } from "../lib/armed";
 
 /**
  * A tag as "group value": the group as a small coloured label (colours per group in styles.css,
@@ -28,6 +29,7 @@ export function TagChip({
   on,
   invalid,
   armed,
+  removeProps,
   onRemove,
   children,
 }: {
@@ -35,6 +37,7 @@ export function TagChip({
   on?: boolean;
   invalid?: boolean;
   armed?: boolean;
+  removeProps?: ArmControlProps;
   onRemove?: () => void;
   children?: ReactNode;
 }) {
@@ -44,7 +47,13 @@ export function TagChip({
       <TagLabel tag={tag} />
       {children}
       {onRemove && (
-        <button type="button" aria-label={armed ? `Tap again to remove tag ${tag}` : `Remove tag ${tag}`} onClick={onRemove}>
+        <button
+          type="button"
+          data-armed={armed ? "true" : undefined}
+          {...removeProps}
+          aria-label={armed ? `Tap again to remove tag ${tag}` : `Remove tag ${tag}`}
+          onClick={onRemove}
+        >
           {armed ? "remove?" : "×"}
         </button>
       )}

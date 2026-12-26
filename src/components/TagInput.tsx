@@ -32,7 +32,7 @@ export function TagInput({
   const list = useSignal(summaries);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const { armed, tap, disarm } = useArmed<string>();
+  const { armed, tap, disarm, armProps } = useArmed<string>();
 
   useEffect(() => {
     if (!summaries.get()) void loadSummaries();
@@ -95,7 +95,7 @@ export function TagInput({
           <ul className="tag-chips" aria-label="Selected tags">
             {value.tags.map((t, i) => (
               <li key={t}>
-                <TagChip tag={t} on invalid={i === invalid} armed={armed === t} onRemove={() => remove(t)} />
+                <TagChip tag={t} on invalid={i === invalid} armed={armed === t} removeProps={armProps(t)} onRemove={() => remove(t)} />
               </li>
             ))}
           </ul>

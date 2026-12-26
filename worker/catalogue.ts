@@ -191,8 +191,9 @@ export async function backfillBases(env: AiEnv, opts: { model: boolean; cursor?:
     if (after !== r.sections_json && (await repo.setSectionBases(env.DB, r.id, r.sections_json, after))) updated++;
   }
   const moved = shopping.flatMap((i) => {
-    const base = places.get(i.item)!.base;
-    const aisle = cat.aisles.get(base) ?? places.get(i.item)!.aisle;
+    const resolvedBase = places.get(i.item)!.base;
+    const base = resolvedBase.length <= 60 ? resolvedBase : undefined;
+    const aisle = cat.aisles.get(resolvedBase) ?? places.get(i.item)!.aisle;
     return base === i.base && aisle === i.aisle ? [] : [{ ...i, base, aisle, updated_at: nextTimestamp(i.updated_at) }];
   });
   await repo.applyShopping(env.DB, moved);

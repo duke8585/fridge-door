@@ -18,6 +18,7 @@ export function App() {
   const fullPath = usePath();
   const route = matchRoute(fullPath);
   const [drawer, setDrawer] = useState(false);
+  const [cartTrigger, setCartTrigger] = useState<HTMLElement | null>(null);
   const close = useCallback(() => setDrawer(false), []);
   useEffect(() => {
     scrollToHash(fullPath);
@@ -26,10 +27,12 @@ export function App() {
     <>
       <Header
         helpInNewTab={route.name === "new" || route.name === "edit" || route.name === "import"}
-        onOpenShopping={() => {
+        onOpenShopping={(trigger) => {
           if (route.name === "shopping") window.scrollTo(0, 0);
-          else if (sidePanel.matches) setDrawer(true);
-          else navigate("/shopping");
+          else if (sidePanel.matches) {
+            setCartTrigger(trigger ?? null);
+            setDrawer(true);
+          } else navigate("/shopping");
         }}
       />
       {(route.name === "list" || route.name === "bookmarks") && <RecipeList bookmarks={route.name === "bookmarks"} />}
@@ -50,6 +53,7 @@ export function App() {
       <Drawer
         open={drawer}
         onClose={close}
+        returnFocusTo={cartTrigger}
         title={
           <Link href="/shopping" onClick={close}>
             Shopping list ↗

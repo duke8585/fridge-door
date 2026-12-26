@@ -206,14 +206,36 @@ export async function addShoppingItems(
   return { ok: true, items: validated };
 }
 
-/** Add all scaled ingredients from a recipe to the shared shopping list. */
-export async function addRecipeToShopping(env: AiEnv, recipe: Recipe, scale = 1, now: Date = new Date()): Promise<ShoppingItem[]> {
+/** Add all scaled ingredients from a recipe to the shared shopping list, validating every row atomically. */
+export async function addRecipeToShopping(
+  env: AiEnv,
+  recipe: Recipe,
+  scale = 1,
+  now: Date = new Date(),
+): Promise<{ ok: true; items: ShoppingItem[] } | { ok: false; errors: string[] }> {
   const ingredients = scaleSections(recipe.sections, scale).flatMap((s) => s.ingredients);
   const rows = ingredientsToShopping(ingredients, { ...recipe, scale }, () => `s-${crypto.randomUUID()}`, now.toISOString());
   const placed = await placeShopping(env, rows);
-  const safe = placed.map((row) => (row.base && row.base.length > 60 ? { ...row, base: undefined } : row));
-  await repo.applyShopping(env.DB, safe);
-  return safe;
+  const validated: ShoppingItem[] = [];
+  const errors: string[] = [];
+  for (let i = 0; i < placed.length; i++) {
+    const row = placed[i]!;
+    const safeRow = row.base && row.base.length > 60 ? { ...row, base: undefined } : row;
+    const extra = itemConstraintErrors(safeRow);
+    const checked = ShoppingItemSchema.safeParse(safeRow);
+    if (!checked.success || extra.length > 0) {
+      const label = `ingredient[${i}] (${JSON.stringify(row.item)})`;
+      const parts: string[] = [];
+      if (!checked.success) parts.push(formatSchemaIssues(label, checked.error.issues));
+      if (extra.length > 0) parts.push(`${label}: ${extra.join("; ")}`);
+      errors.push(parts.join("; "));
+      continue;
+    }
+    validated.push(checked.data);
+  }
+  if (errors.length > 0) return { ok: false, errors };
+  await repo.applyShopping(env.DB, validated);
+  return { ok: true, items: validated };
 }
 
 /** Patch a single live shopping item (LWW monotonic timestamp). Returns null if missing or deleted. */
@@ -248,7 +270,6 @@ export async function setShoppingItemsChecked(
   const live = await repo.listLiveShopping(db);
   const byId = new Map(live.map((i) => [i.id, i]));
   const toWrite: ShoppingItem[] = [];
-  const updated: ShoppingItem[] = [];
   const unchanged: ShoppingItem[] = [];
   const not_found: string[] = [];
 
@@ -260,15 +281,14 @@ export async function setShoppingItemsChecked(
     }
     if (existing.checked === checked) {
       unchanged.push(existing);
-      updated.push(existing);
       continue;
     }
     const next: ShoppingItem = { ...existing, checked, updated_at: nextTimestamp(existing.updated_at, now) };
     toWrite.push(next);
-    updated.push(next);
   }
-  if (toWrite.length > 0) await repo.applyShopping(db, toWrite);
-  return { updated, unchanged, not_found };
+  const accepted = toWrite.length > 0 ? await repo.applyShopping(db, toWrite) : [];
+  const written = toWrite.filter((_, i) => accepted[i]);
+  return { updated: [...unchanged, ...written], unchanged, not_found };
 }
 
 /** Soft-delete (tombstone) shopping items by id and/or recipe_id so removals sync to all devices (single query). */
@@ -301,8 +321,8 @@ export async function removeShoppingItems(
     deleted: true,
     updated_at: nextTimestamp(item.updated_at, now),
   }));
-  if (tombstones.length > 0) await repo.applyShopping(db, tombstones);
-  return { removed: tombstones, not_found };
+  const accepted = tombstones.length > 0 ? await repo.applyShopping(db, tombstones) : [];
+  return { removed: tombstones.filter((_, i) => accepted[i]), not_found };
 }
 
 /** Tombstone either all checked live items or all live items on the shopping list. */
@@ -314,6 +334,6 @@ export async function clearShopping(db: D1Database, scope: "checked" | "all", no
     deleted: true,
     updated_at: nextTimestamp(item.updated_at, now),
   }));
-  if (tombstones.length > 0) await repo.applyShopping(db, tombstones);
-  return { cleared: tombstones.length };
+  const accepted = tombstones.length > 0 ? await repo.applyShopping(db, tombstones) : [];
+  return { cleared: accepted.filter(Boolean).length };
 }

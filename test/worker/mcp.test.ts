@@ -206,7 +206,7 @@ describe("/authorize", () => {
     const page = await consentPage(clientId, (await pkce()).challenge, "bob");
     expect(page.res.status).toBe(200);
     expect(page.html).toContain(
-      "&#60;img src=x onerror=&#34;alert(1)&#34;&#62;</strong> wants to read and edit your Fridge Door recipes as <strong>bob</strong>",
+      "&#60;img src=x onerror=&#34;alert(1)&#34;&#62;</strong> wants to read and edit your Fridge Door recipes and household shopping list as <strong>bob</strong>",
     );
     expect(page.html).not.toContain("<img");
     expect(page.res.headers.get("x-frame-options")).toBe("DENY");

@@ -15,7 +15,7 @@ const PROVIDER_NAME: Record<AuthProvider, string> = {
   dev: "Dev",
 };
 
-export function Header({ onOpenShopping, helpInNewTab }: { onOpenShopping: () => void; helpInNewTab: boolean }) {
+export function Header({ onOpenShopping, helpInNewTab }: { onOpenShopping: (trigger?: HTMLElement | null) => void; helpInNewTab: boolean }) {
   const user = useSignal(currentUser);
   const known = useSignal(userKnown);
   const provider = useSignal(currentProvider);
@@ -25,7 +25,12 @@ export function Header({ onOpenShopping, helpInNewTab }: { onOpenShopping: () =>
   const count = useUncheckedCount();
   const rej = useSignal(rejected);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTrigger, setSettingsTrigger] = useState<HTMLElement | null>(null);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const openSettings = (el: HTMLElement | null) => {
+    setSettingsTrigger(el);
+    setSettingsOpen(true);
+  };
   const ref = useRef<HTMLElement>(null);
 
   // Publish the header's height (it wraps to two rows on phones) so sticky bars below it can sit flush.
@@ -65,7 +70,7 @@ export function Header({ onOpenShopping, helpInNewTab }: { onOpenShopping: () =>
         <button
           type="button"
           className="cart header-icon"
-          onClick={onOpenShopping}
+          onClick={(e) => onOpenShopping(e.currentTarget)}
           aria-label={count > 0 ? `Shopping list (${count} unchecked)` : "Shopping list"}
           title="Shopping list"
         >
@@ -79,7 +84,7 @@ export function Header({ onOpenShopping, helpInNewTab }: { onOpenShopping: () =>
 
         <div className="header-right">
           {known && (
-            <button type="button" className="header-identity ghost small" title={identityTitle} onClick={() => setSettingsOpen(true)}>
+            <button type="button" className="header-identity ghost small" title={identityTitle} onClick={(e) => openSettings(e.currentTarget)}>
               <span className="header-identity-name">{user}</span>
             </button>
           )}
@@ -97,7 +102,7 @@ export function Header({ onOpenShopping, helpInNewTab }: { onOpenShopping: () =>
             aria-label="Settings"
             title="Settings"
             aria-expanded={settingsOpen}
-            onClick={() => setSettingsOpen(true)}
+            onClick={(e) => openSettings(e.currentTarget)}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="3.2" />
@@ -106,7 +111,7 @@ export function Header({ onOpenShopping, helpInNewTab }: { onOpenShopping: () =>
           </button>
         </div>
       </header>
-      <SettingsMenu open={settingsOpen} onClose={closeSettings} helpInNewTab={helpInNewTab} />
+      <SettingsMenu open={settingsOpen} onClose={closeSettings} helpInNewTab={helpInNewTab} returnFocusTo={settingsTrigger} />
     </>
   );
 }

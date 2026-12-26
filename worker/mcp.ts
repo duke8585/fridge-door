@@ -449,8 +449,9 @@ export function createFridgeServer({ env, user, origin, waitUntil }: McpContext)
     async ({ id, scale = 1 }) => {
       const recipe = await repo.getRecipe(db, id);
       if (!recipe) return notFound(id);
-      const rows = await shopping.addRecipeToShopping(env, recipe, scale);
-      return ok({ id, scale, added: rows.length });
+      const res = await shopping.addRecipeToShopping(env, recipe, scale);
+      if (!res.ok) return fail(`Not added:\n${res.errors.map((e) => `- ${e}`).join("\n")}`);
+      return ok({ id, scale, added: res.items.length });
     },
   );
 

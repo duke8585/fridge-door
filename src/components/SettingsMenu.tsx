@@ -14,7 +14,17 @@ const PROVIDER_LABEL: Record<AuthProvider, string> = {
   dev: "Dev login",
 };
 
-export function SettingsMenu({ open, onClose, helpInNewTab }: { open: boolean; onClose: () => void; helpInNewTab: boolean }) {
+export function SettingsMenu({
+  open,
+  onClose,
+  helpInNewTab,
+  returnFocusTo,
+}: {
+  open: boolean;
+  onClose: () => void;
+  helpInNewTab: boolean;
+  returnFocusTo?: HTMLElement | null;
+}) {
   const mode = useSignal(theme);
   const user = useSignal(currentUser);
   const known = useSignal(userKnown);
@@ -45,7 +55,7 @@ export function SettingsMenu({ open, onClose, helpInNewTab }: { open: boolean; o
   };
 
   return (
-    <Drawer open={open} onClose={onClose} title="Settings">
+    <Drawer open={open} onClose={onClose} title="Settings" returnFocusTo={returnFocusTo}>
       <div className="settings-menu">
         <section className="settings-section">
           <div className="settings-head">

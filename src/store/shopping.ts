@@ -54,8 +54,11 @@ export function setGroupChecked(base: string, checked: boolean): Promise<void> {
  */
 export async function moveToAisle(base: string, aisle: Aisle): Promise<void> {
   setLocalAisle(base, aisle);
-  await writeLocal(groupLines(base).map((i) => touch(i, { base, aisle })));
-  await enqueue({ kind: "catalogue.aisle", base, aisle, updated_at: new Date().toISOString() });
+  const safeBase = base.length <= 60 ? base : undefined;
+  await writeLocal(groupLines(base).map((i) => touch(i, { base: safeBase, aisle })));
+  if (safeBase) {
+    await enqueue({ kind: "catalogue.aisle", base: safeBase, aisle, updated_at: new Date().toISOString() });
+  }
 }
 
 export function removeItem(id: string): Promise<void> {

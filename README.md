@@ -14,11 +14,12 @@ The screenshots show the demo data from `seed/seed.sql` (`npm run dev` loads it)
 
 ## Features
 
-- **Help** opens from the question mark in the header. Try combining courses and a diet on
-  sample recipes without changing your filters. The guide also covers shared tags, personal
-  bookmarks, archiving, shopping, cooking, link imports and connecting Claude over MCP.
-  It opens in a new tab during editing or import
-  so you can keep your draft.
+- **Settings & Help** open from the gear icon in the header. Settings groups device appearance
+  (light/dark theme), account details (signed-in user, SSO provider and Sign out) and household
+  MCP endpoint / Help links. The Help guide lets you try combining courses and a diet on sample
+  recipes without changing your filters, and covers shared tags, personal bookmarks, archiving,
+  shopping, cooking, link imports and connecting Claude over MCP. It opens in a new tab during
+  editing or import so you can keep your draft.
 - **Recipes** with structured ingredients in sections, ranges ("2-3 cloves"), markdown steps and
   notes, yield, total and active time, source link and a cover image with a chosen focal point.
   A recipe without a cover shows up to three initials of its title ("Air-fryer crispy tofu" is
@@ -50,7 +51,7 @@ The screenshots show the demo data from `seed/seed.sql` (`npm run dev` loads it)
 - **Bookmarks** per person: tap the bookmark on a card or a recipe. "Saved" in the All / Saved /
   Archived switch above the cards narrows the list to yours, with search and filters on top. Bookmarked recipes open offline, and an import offers to
   bookmark the new recipe.
-- **Archive** a recipe from its page to hide it from the list for everyone in the household (it is
+- **Archive** a recipe from its page (two-tap confirmation) to hide it from the list for everyone in the household (it is
   shared, not per person). Nothing is lost: it keeps its comments, ratings and history, opens by
   link, and "Unarchive" on its page brings it back. "Archived" in the All / Saved / Archived switch
   shows only the archived recipes (greyed out); All and Saved leave them out. Search, filters and
@@ -84,11 +85,14 @@ The screenshots show the demo data from `seed/seed.sql` (`npm run dev` loads it)
   problems for review before you save. Without an API key, pages with schema.org Recipe data are still
   mapped field by field.
 - **MCP server** at `/mcp`, so Claude (claude.ai connectors, Claude Code) can search, read, create
-  and edit recipes as one of the users. It archives by tag (`set_tags` with `status:archived`), and
-  `search_recipes` leaves archived recipes out unless asked. `update_recipe` rewrites the content
-  but keeps a recipe's `list:`, `status:archived` and `todo:correction` tags.
-- **Appearance** with a header light/dark switch. The app follows your system until you choose
-  a theme, then remembers that choice on the device. The header also links to the GitHub repository.
+  and edit recipes as one of the users, and manage the shared shopping list (`get_shopping_list`,
+  `add_to_shopping_list`, `add_shopping_items`, `set_shopping_items_checked`,
+  `remove_shopping_items`, `clear_shopping_list`). It archives by tag (`set_tags` with
+  `status:archived`), and `search_recipes` leaves archived recipes out unless asked.
+  `update_recipe` rewrites the content but keeps a recipe's `list:`, `status:archived` and
+  `todo:correction` tags.
+- **Appearance & source link** via the Settings drawer (light/dark toggle, remembering your choice
+  on this device) and an optional GitHub link in the header driven by `REPO_URL`.
 - **Login** with Google or GitHub, limited to an allowlist. The session is an HttpOnly cookie that lasts 90 days and is renewed for another 90 days when the app is used at least a day after the last renewal, so a phone that opens the app now and then stays logged in. Log out ends it on that device only.
 - **Home screen app** on iPhone (Safari, Share, Add to Home Screen) and Android: it opens fullscreen with its own icon and name, and login happens inside the app. On iPhone, adding the app to the home screen carries over the login from Safari. The PNG icons are rendered from `public/icon.svg` by `scripts/icons.sh`; rerun it after editing the SVG.
 

@@ -511,8 +511,8 @@ export async function deleteComment(db: D1Database, id: string): Promise<void> {
  * gets rev = max(rev)+1 so pollers can ask for "everything after rev N".
  * D1 runs a batch as one transaction, so revs stay strictly increasing.
  */
-export async function applyShopping(db: D1Database, items: readonly ShoppingItem[]): Promise<void> {
-  if (items.length === 0) return;
+export async function applyShopping(db: D1Database, items: readonly ShoppingItem[]): Promise<boolean[]> {
+  if (items.length === 0) return [];
   const stmt = db.prepare(
     `INSERT INTO shopping_items (id, item, qty, qty_max, unit, recipe_id, recipe_title, scale, base, aisle, checked, deleted, updated_at, rev)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(rev), 0) + 1 FROM shopping_items))
@@ -521,7 +521,7 @@ export async function applyShopping(db: D1Database, items: readonly ShoppingItem
        deleted=excluded.deleted, updated_at=excluded.updated_at, rev=excluded.rev
      WHERE excluded.updated_at > shopping_items.updated_at`,
   );
-  await db.batch(
+  const results = await db.batch(
     items.map((i) =>
       stmt.bind(
         i.id,
@@ -540,6 +540,7 @@ export async function applyShopping(db: D1Database, items: readonly ShoppingItem
       ),
     ),
   );
+  return results.map((r) => (r.meta?.changes ?? 0) > 0);
 }
 
 export async function shoppingSince(db: D1Database, since: number): Promise<{ items: ShoppingItem[]; rev: number }> {
@@ -556,6 +557,11 @@ export async function shoppingSince(db: D1Database, since: number): Promise<{ it
 export async function getShopping(db: D1Database, id: string): Promise<ShoppingItem | null> {
   const row = await db.prepare("SELECT * FROM shopping_items WHERE id = ?").bind(id).first<ShoppingRow>();
   return row ? rowToShopping(row) : null;
+}
+
+export async function listLiveShopping(db: D1Database): Promise<ShoppingItem[]> {
+  const { results } = await db.prepare("SELECT * FROM shopping_items WHERE deleted = 0 ORDER BY rev").all<ShoppingRow>();
+  return results.map(rowToShopping);
 }
 
 // ---------- import from a link: rate limit, token usage, AI availability ----------

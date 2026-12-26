@@ -16,6 +16,10 @@ export type MetricUnit = z.infer<typeof MetricUnitSchema>;
 export const UserSchema = z.string().regex(new RegExp(`^${USER_ID_PATTERN}$`), "Expected a user id");
 export type User = z.infer<typeof UserSchema>;
 
+export const AUTH_PROVIDERS = ["google", "github", "dev"] as const;
+export type AuthProvider = (typeof AUTH_PROVIDERS)[number];
+export type MeResponse = { user: User; provider: AuthProvider | null; repoUrl: string | null };
+
 const qtySchema = z.number().positive("Must be > 0").max(100_000, "Too large");
 
 export const IngredientSchema = z

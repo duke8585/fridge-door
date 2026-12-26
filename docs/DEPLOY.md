@@ -19,7 +19,8 @@ Node.
 
 - Users: the keys of `LOGINS` (step 3) are the user ids, as many as you like. The ids are stored on
   ratings, comments, bookmarks and revisions, so pick them before you have data.
-- The header links to this repository (`src/components/Header.tsx`); point it at your fork or drop it.
+- Set `vars.REPO_URL` in `wrangler.jsonc` to point the header's GitHub icon at your fork, or omit
+  it to hide the link.
 - Migrations 0006 and 0007 were data migrations for the original library (tag renames, diet tags
   by recipe id). On a fresh database they find nothing to change, so keep them in the sequence.
 
@@ -60,6 +61,7 @@ Replace every `<...>` value:
 | ----------------------------- | -------------------------------------------------------------------------------------------------- |
 | `routes[0].pattern`           | your domain, e.g. `recipes.example.com` (see step 9)                                               |
 | `vars.MCP_RESOURCE`           | `https://<your domain>/mcp`. MCP tokens are bound to this exact URL                                |
+| `vars.REPO_URL`               | optional source repository URL shown as the GitHub icon in the top bar (omit to hide)              |
 | `kv_namespaces[0].id`         | the KV id from step 1                                                                              |
 | `d1_databases[0].database_id` | the D1 id from step 1                                                                              |
 | `r2_buckets[0].bucket_name`   | the bucket name, if you chose another one                                                          |
@@ -228,7 +230,9 @@ client id or secret to copy).
 
 The browser opens `/authorize`, goes through the normal login if needed, and shows
 "<client> wants to read and edit your Fridge Door recipes as <user>". The connection acts as the
-person who approved. To connect as the other person, log in as them first. Access tokens last
+person who approved, with full recipe and shopping list tools (`get_shopping_list`,
+`add_to_shopping_list`, `add_shopping_items`, `set_shopping_items_checked`,
+`remove_shopping_items`, `clear_shopping_list`). To connect as the other person, log in as them first. Access tokens last
 1 hour, refresh tokens 30 days. There is no revoke UI; deleting the keys in the `OAUTH_KV`
 namespace cuts every connection off.
 
@@ -271,7 +275,7 @@ it. Older clients and their offline queues keep syncing, since new fields are op
 
 ### Check in-app help
 
-After signing in, tap **?** in the header or visit `/help`. The demo starts with two breakfast
+After signing in, open **Settings** (gear icon in the header) and tap **Help & guide**, or visit `/help`. The demo starts with two breakfast
 recipes. Select **main** to see three matches, then **vegan** to see two. Return to **Recipes**
 and check that the original filters still apply. The examples ship with the app and require
 no database changes or seed data. Under **MCP**, check that the connector URL matches

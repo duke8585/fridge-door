@@ -33,7 +33,9 @@
       "bob": { "google": "bob@example.com" }
     },
     // Public URL of the MCP endpoint, the URL pasted into claude.ai. OAuth tokens are bound to it.
-    "MCP_RESOURCE": "https://<recipes.example.com>/mcp"
+    "MCP_RESOURCE": "https://<recipes.example.com>/mcp",
+    // Optional: link to the source repository shown as a GitHub icon in the top bar.
+    "REPO_URL": "https://github.com/<you>/fridge-door"
   },
   // MCP OAuth clients, grants and tokens (workers-oauth-provider).
   // `npx wrangler kv namespace create fridge-door-oauth` prints the id.
@@ -68,7 +70,8 @@
           "alice": { "google": "alice@example.com", "github": "1234567" },
           "bob": { "google": "bob@example.com" }
         },
-        "MCP_RESOURCE": "https://fridge-door-stg.<your-subdomain>.workers.dev/mcp"
+        "MCP_RESOURCE": "https://fridge-door-stg.<your-subdomain>.workers.dev/mcp",
+        "REPO_URL": "https://github.com/<you>/fridge-door"
       },
       "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "<stg kv namespace id>" }],
       "d1_databases": [

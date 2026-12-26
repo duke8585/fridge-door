@@ -23,7 +23,7 @@ function approvalPage(consent: ConsentDescription, handle: string, user: User, h
   const loopback = consent.redirectIsLoopback
     ? `<p class="muted">It returns to a program on this computer (${escapeHtml(consent.redirectHost)}). Approve only if you just started this.</p>`
     : `<p class="muted">You will be sent back to ${escapeHtml(consent.redirectHost)}.</p>`;
-  const body = `<p><strong>${client}</strong> wants to read and edit your Fridge Door recipes as <strong>${escapeHtml(user)}</strong>.</p>
+  const body = `<p><strong>${client}</strong> wants to read and edit your Fridge Door recipes and household shopping list as <strong>${escapeHtml(user)}</strong>.</p>
 ${loopback}
 <form method="post" action="/authorize">
 <input type="hidden" name="handle" value="${escapeHtml(handle)}"><input type="hidden" name="user" value="${escapeHtml(user)}">

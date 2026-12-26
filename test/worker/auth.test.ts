@@ -6,6 +6,7 @@ import { type AuthEnv, allowlist, authRoutes, normalizeEmail } from "../../worke
 import worker from "../../worker/index";
 import {
   b64url,
+  readSession,
   SESSION_COOKIE,
   SESSION_MAX_AGE_S,
   STATE_COOKIE,
@@ -68,12 +69,18 @@ describe("allowlist", () => {
 });
 
 describe("session cookie", () => {
-  it("round-trips the user until it expires", async () => {
-    const v = await signSession(TEST_SECRET, "bob", NOW);
-    expect(v).toMatch(/^bob\.\d+\.[\w-]{43}$/);
-    expect(await verifySession(v, TEST_SECRET, NOW)).toBe("bob");
-    expect(await verifySession(v, TEST_SECRET, NOW + (SESSION_MAX_AGE_S - 1) * 1000)).toBe("bob");
-    expect(await verifySession(v, TEST_SECRET, NOW + SESSION_MAX_AGE_S * 1000)).toBeNull();
+  it("round-trips the user and provider until it expires (and still accepts legacy cookies)", async () => {
+    const legacy = await signSession(TEST_SECRET, "bob", NOW);
+    expect(legacy).toMatch(/^bob\.\d+\.[\w-]{43}$/);
+    expect(await verifySession(legacy, TEST_SECRET, NOW)).toBe("bob");
+    expect(await readSession(legacy, TEST_SECRET, NOW)).toMatchObject({ user: "bob", provider: null });
+    expect(await verifySession(legacy, TEST_SECRET, NOW + (SESSION_MAX_AGE_S - 1) * 1000)).toBe("bob");
+    expect(await verifySession(legacy, TEST_SECRET, NOW + SESSION_MAX_AGE_S * 1000)).toBeNull();
+
+    const v2 = await signSession(TEST_SECRET, "alice", NOW, "google");
+    expect(v2).toMatch(/^alice\.google\.\d+\.[\w-]{43}$/);
+    expect(await readSession(v2, TEST_SECRET, NOW)).toMatchObject({ user: "alice", provider: "google" });
+    expect(await verifySession(v2, TEST_SECRET, NOW + SESSION_MAX_AGE_S * 1000)).toBeNull();
   });
   it("rejects tampering, another secret, a missing secret and junk", async () => {
     const v = await signSession(TEST_SECRET, "bob", NOW);
@@ -142,7 +149,7 @@ describe("login pages", () => {
     const ok = await post("http://localhost:8788", dev);
     expect(ok.status).toBe(303);
     expect(ok.headers.get("location")).toBe("/shopping");
-    expect(await verifySession(cookieValue(ok, SESSION_COOKIE), TEST_SECRET, NOW)).toBe("bob");
+    expect(await readSession(cookieValue(ok, SESSION_COOKIE), TEST_SECRET, NOW)).toMatchObject({ user: "bob", provider: "dev" });
     for (const res of [await post(ORIGIN, dev), await post("http://localhost:8788", authEnv)]) {
       expect(res.status).toBe(404);
       expect(cookieValue(res, SESSION_COOKIE)).toBeUndefined();
@@ -218,6 +225,7 @@ describe("OAuth callback", () => {
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("/shopping");
     expect(session).toBe("alice");
+    expect(await readSession(cookieValue(res, SESSION_COOKIE), TEST_SECRET, NOW)).toMatchObject({ user: "alice", provider: "google" });
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe("https://oauth2.googleapis.com/token");
     const body = new URLSearchParams(init!.body as URLSearchParams);
@@ -301,6 +309,7 @@ describe("OAuth callback", () => {
     const { res, session } = await githubLogin();
     expect(res.status).toBe(302);
     expect(session).toBe("bob");
+    expect(await readSession(cookieValue(res, SESSION_COOKIE), TEST_SECRET, NOW)).toMatchObject({ user: "bob", provider: "github" });
     const [userUrl, userInit] = fetchMock.mock.calls[1]!;
     expect(userUrl).toBe("https://api.github.com/user");
     expect(new Headers(userInit!.headers).get("authorization")).toBe("Bearer gho_test");
@@ -315,7 +324,7 @@ describe("OAuth callback", () => {
 });
 
 describe("Worker: who may do what", () => {
-  let env: AuthEnv & { DB: D1Database; COVERS: R2Bucket; ASSETS: Fetcher };
+  let env: AuthEnv & { DB: D1Database; COVERS: R2Bucket; ASSETS: Fetcher; REPO_URL?: string };
   beforeEach(() => {
     const assets = { fetch: async () => new Response("asset") } as unknown as Fetcher;
     env = { ...authEnv, ...oauthBindings(), DB: fakeD1(resolve(import.meta.dirname, "../../migrations")).d1, COVERS: fakeR2().r2, ASSETS: assets };
@@ -343,7 +352,7 @@ describe("Worker: who may do what", () => {
   });
   it("a third person in LOGINS is a user like the others", async () => {
     env.LOGINS = { ...(env.LOGINS as object), chris: {} };
-    expect(await (await call("/api/me", { as: "chris" })).json()).toEqual({ user: "chris" });
+    expect(await (await call("/api/me", { as: "chris" })).json()).toEqual({ user: "chris", provider: null, repoUrl: null });
     const dal = { title: "Dal", sections: [{ ingredients: [] }], steps_md: "", notes_md: "", tags: [] };
     expect((await call("/api/recipes", jsonInit("POST", dal, { as: "chris" }))).status).toBe(201);
     await call("/api/recipes/dal/rating", jsonInit("PUT", { stars: 4 }, { as: "chris" }));
@@ -362,7 +371,7 @@ describe("Worker: who may do what", () => {
     expect((await call("/api/me", { as: "bob" })).status).toBe(401);
   });
   it("renews a session used more than a day after it was signed, for another 90 days", async () => {
-    const signedAgo = async (s: number) => `${SESSION_COOKIE}=${await signSession(TEST_SECRET, "bob", Date.now() - s * 1000)}`;
+    const signedAgo = async (s: number) => `${SESSION_COOKIE}=${await signSession(TEST_SECRET, "bob", Date.now() - s * 1000, "github")}`;
     const fresh = await call("/api/me", { as: null, headers: { cookie: await signedAgo(60) } });
     expect(fresh.headers.get("set-cookie")).toBeNull();
     for (const path of ["/api/me", "/assets/index-abc.js"]) {
@@ -370,14 +379,24 @@ describe("Worker: who may do what", () => {
       expect(old.status).toBe(200);
       const set = old.headers.get("set-cookie") ?? "";
       expect(set).toContain(`Max-Age=${SESSION_MAX_AGE_S}; HttpOnly; Secure; SameSite=Lax`);
-      const leftS = Number(cookieValue(old, SESSION_COOKIE)?.split(".")[1]) - Math.floor(Date.now() / 1000);
-      expect(leftS).toBeGreaterThan(SESSION_MAX_AGE_S - 60);
+      const renewed = await readSession(cookieValue(old, SESSION_COOKIE), TEST_SECRET);
+      expect(renewed).toMatchObject({ user: "bob", provider: "github" });
+      expect(renewed!.leftS).toBeGreaterThan(SESSION_MAX_AGE_S - 60);
     }
     env.LOGINS = { alice: {} };
     expect((await call("/api/me", { as: null, headers: { cookie: await signedAgo(2 * 24 * 60 * 60) } })).headers.get("set-cookie")).toBeNull();
   });
-  it("/api/me is the session user", async () => {
-    expect(await (await call("/api/me", { as: "bob" })).json()).toEqual({ user: "bob" });
+  it("/api/me returns user, provider, and configured repoUrl with no-store", async () => {
+    const res = await call("/api/me", { as: "bob" });
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toEqual({ user: "bob", provider: null, repoUrl: null });
+
+    env.REPO_URL = "https://github.com/example/fridge-door";
+    const withProvider = await call("/api/me", {
+      as: null,
+      headers: { cookie: `${SESSION_COOKIE}=${await signSession(TEST_SECRET, "alice", Date.now(), "google")}` },
+    });
+    expect(await withProvider.json()).toEqual({ user: "alice", provider: "google", repoUrl: "https://github.com/example/fridge-door" });
   });
   it("attributes ratings, comments and revisions to the session, ignoring x-user and user cookies", async () => {
     const spoof = { "x-user": "alice", cookie: "user=alice" };

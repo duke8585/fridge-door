@@ -206,7 +206,7 @@ describe("/authorize", () => {
     const page = await consentPage(clientId, (await pkce()).challenge, "bob");
     expect(page.res.status).toBe(200);
     expect(page.html).toContain(
-      "&#60;img src=x onerror=&#34;alert(1)&#34;&#62;</strong> wants to read and edit your Fridge Door recipes as <strong>bob</strong>",
+      "&#60;img src=x onerror=&#34;alert(1)&#34;&#62;</strong> wants to read and edit your Fridge Door recipes and household shopping list as <strong>bob</strong>",
     );
     expect(page.html).not.toContain("<img");
     expect(page.res.headers.get("x-frame-options")).toBe("DENY");
@@ -255,18 +255,23 @@ describe("MCP tools", () => {
     const { result } = await rpc(token, "tools/list");
     expect((result.tools as { name: string }[]).map((t) => t.name).sort()).toEqual([
       "add_comment",
+      "add_shopping_items",
       "add_to_shopping_list",
+      "clear_shopping_list",
       "create_recipe",
       "get_recipe",
+      "get_shopping_list",
       "get_style_guide",
       "list_ingredients",
       "list_tags",
       "lookup_ingredients",
       "rate",
+      "remove_shopping_items",
       "search_recipes",
       "set_bookmark",
       "set_cover_from_url",
       "set_ingredient",
+      "set_shopping_items_checked",
       "set_tags",
       "update_recipe",
     ]);
@@ -649,5 +654,216 @@ describe("MCP ingredient catalogue", () => {
       { item: "red lentils", base: "red lentil", aisle: "grains" },
       { item: "salt", base: "salt", aisle: "spices" },
     ]);
+  });
+});
+
+describe("MCP shopping list parity", () => {
+  it("declares READ / WRITE / DESTRUCTIVE annotations on shopping tools", async () => {
+    const token = await connect("alice");
+    const { result } = await rpc(token, "tools/list");
+    const byName = new Map((result.tools as { name: string; annotations?: Record<string, unknown> }[]).map((t) => [t.name, t.annotations]));
+    expect(byName.get("get_shopping_list")).toMatchObject({ readOnlyHint: true, openWorldHint: false });
+    expect(byName.get("add_to_shopping_list")).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(byName.get("add_shopping_items")).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(byName.get("set_shopping_items_checked")).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true });
+    expect(byName.get("remove_shopping_items")).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    expect(byName.get("clear_shopping_list")).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+  });
+
+  it("round-trips standalone and recipe items between MCP and the HTTP API", async () => {
+    const token = await connect("alice");
+    const created = await tool(token, "create_recipe", { recipe: dal() });
+    const recipeId = created.data.id as string;
+
+    // Add recipe via MCP + custom items via MCP (free-text and structured)
+    await tool(token, "add_to_shopping_list", { id: recipeId, scale: 2 });
+    const added = await tool(token, "add_shopping_items", {
+      items: ["2 l milk", { item: "olive oil", qty: 500, unit: "ml" }],
+    });
+    expect(added.isError).toBeFalsy();
+    expect(added.data.added).toBe(2);
+    expect(added.data.items).toEqual([
+      expect.objectContaining({ item: "milk", qty: 2, unit: "l", base: "milk", aisle: "dairy", checked: false }),
+      expect.objectContaining({ item: "olive oil", qty: 500, unit: "ml", base: "olive oil", aisle: "oils-sauces", checked: false }),
+    ]);
+
+    // Add another item via HTTP API and set custom aisle order via /api/shopping/sync
+    const httpAdd = await call("/api/shopping", {
+      as: "bob",
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ item: "red apples", qty: 3, unit: "piece" }),
+    });
+    expect(httpAdd.status).toBe(201);
+    const httpItem = (await httpAdd.json()) as { id: string };
+
+    const syncRes = await call("/api/shopping/sync", {
+      as: "bob",
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        items: [],
+        since: 0,
+        aisle_order: { order: ["dairy", "produce"], updated_at: "2026-12-01T10:00:00.000Z" },
+      }),
+    });
+    expect(syncRes.status).toBe(200);
+    const synced = (await syncRes.json()) as { items: { id: string; item: string; recipe_id?: string; scale?: number }[]; rev: number };
+    expect(synced.items).toHaveLength(5);
+
+    // Read via MCP: matches household aisle order, grouping, recipe attribution and ids
+    const list = await tool(token, "get_shopping_list", {});
+    expect(list.isError).toBeFalsy();
+    expect(list.data).toMatchObject({ total: 5, unchecked: 5, checked: 0 });
+    expect(list.data.aisles.slice(0, 2).map((a: { aisle: string }) => a.aisle)).toEqual(["dairy", "produce"]);
+    const dalLentils = list.data.items.find((i: { item: string }) => i.item === "red lentils");
+    expect(dalLentils).toMatchObject({
+      qty: 400,
+      unit: "g",
+      base: "red lentil",
+      aisle: "grains",
+      recipe_id: recipeId,
+      recipe_title: "Red lentil dal",
+      scale: 2,
+      checked: false,
+    });
+
+    // Check via MCP, verify via HTTP GET /api/shopping
+    const milkId = added.data.items[0].id as string;
+    const checkRes = await tool(token, "set_shopping_items_checked", { ids: [milkId, httpItem.id, "missing-id"], checked: true });
+    expect(checkRes.isError).toBeFalsy();
+    expect(checkRes.data.updated).toHaveLength(2);
+    expect(checkRes.data.not_found).toEqual(["missing-id"]);
+
+    const afterCheckHttp = (await (await call("/api/shopping")).json()) as { items: { id: string; checked: boolean }[] };
+    expect(afterCheckHttp.items.find((i) => i.id === milkId)?.checked).toBe(true);
+    expect(afterCheckHttp.items.find((i) => i.id === httpItem.id)?.checked).toBe(true);
+
+    // Uncheck via HTTP PATCH, verify via MCP get_shopping_list (including include_checked: false)
+    const uncheckHttp = await call(`/api/shopping/${httpItem.id}`, {
+      as: "bob",
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ checked: false }),
+    });
+    expect(uncheckHttp.status).toBe(200);
+
+    const uncheckedOnly = await tool(token, "get_shopping_list", { include_checked: false });
+    expect(uncheckedOnly.data).toMatchObject({ total: 5, unchecked: 4, checked: 1 });
+    expect(uncheckedOnly.data.items.map((i: { id: string }) => i.id)).not.toContain(milkId);
+    expect(uncheckedOnly.data.items.map((i: { id: string }) => i.id)).toContain(httpItem.id);
+
+    // Clear checked via MCP -> removes only milk, leaves 4 unchecked items
+    const clearChecked = await tool(token, "clear_shopping_list", { scope: "checked" });
+    expect(clearChecked.data).toEqual({ scope: "checked", cleared: 1 });
+    const afterClearChecked = (await (await call("/api/shopping")).json()) as { items: { id: string; deleted?: boolean }[] };
+    expect(afterClearChecked.items.find((i) => i.id === milkId)?.deleted).toBe(true);
+    expect(afterClearChecked.items.filter((i) => !i.deleted)).toHaveLength(4);
+
+    // Remove by recipe_id and by item id via MCP -> tombstones sync via HTTP API
+    const oilId = added.data.items[1].id as string;
+    const removed = await tool(token, "remove_shopping_items", { ids: [oilId], recipe_id: recipeId });
+    expect(removed.isError).toBeFalsy();
+    expect(removed.data.removed).toBe(3); // 2 dal items + olive oil
+    const remaining = await tool(token, "get_shopping_list", {});
+    expect(remaining.data.total).toBe(1);
+    expect(remaining.data.items[0].id).toBe(httpItem.id);
+
+    // Clear all via MCP -> list becomes empty, tombstone visible in /api/shopping
+    const clearAll = await tool(token, "clear_shopping_list", { scope: "all" });
+    expect(clearAll.data).toEqual({ scope: "all", cleared: 1 });
+    expect((await tool(token, "get_shopping_list", {})).data).toMatchObject({ total: 0, unchecked: 0, checked: 0, items: [], aisles: [] });
+    const afterClearAll = (await (await call("/api/shopping")).json()) as { items: { deleted?: boolean }[] };
+    expect(afterClearAll.items.every((i) => i.deleted)).toBe(true);
+  });
+
+  it("reports missing ids cleanly on check and remove", async () => {
+    const token = await connect("bob");
+    expect((await tool(token, "set_shopping_items_checked", { ids: ["nope"], checked: true })).isError).toBe(true);
+    expect((await tool(token, "remove_shopping_items", { ids: ["nope"] })).isError).toBe(true);
+  });
+
+  it("validates free-text shopping items against ShoppingItemSchema and keeps overlong derived bases sync-safe", async () => {
+    const token = await connect("alice");
+
+    // Invalid free-text quantities, unparseable lines, and overlong item names are rejected atomically with explicit errors.
+    for (const bad of [["0 l milk"], ["200000 g flour"], ["200 g"], ["x".repeat(125)]]) {
+      const res = await tool(token, "add_shopping_items", { items: bad });
+      expect(res.isError).toBe(true);
+    }
+    // Mixed valid + invalid batch rejects the whole call instead of silently dropping the bad line.
+    const mixed = await tool(token, "add_shopping_items", { items: ["2 l milk", "0 g salt"] });
+    expect(mixed.isError).toBe(true);
+    expect(mixed.text).toContain("0 g salt");
+    expect((await tool(token, "get_shopping_list", {})).data.total).toBe(0);
+
+    // An unknown item whose rule-derived base would exceed 60 chars omits base rather than breaking phone /api/shopping/sync.
+    const longUnknown = "supercalifragilistic artisanal heritage heirloom heirloom stoneground oat groat";
+    expect(longUnknown.length).toBeGreaterThan(60);
+    expect(longUnknown.length).toBeLessThanOrEqual(120);
+    const okLong = await tool(token, "add_shopping_items", { items: [longUnknown] });
+    expect(okLong.isError).toBeFalsy();
+    expect(okLong.data.items[0]).toMatchObject({ item: longUnknown, base: null, aisle: "other" });
+
+    // A phone that later echoes this item back in POST /api/shopping/sync (e.g. checking it off) must get 200, never 400.
+    const fetched = (await (await call("/api/shopping")).json()) as { items: Record<string, unknown>[] };
+    expect(fetched.items).toHaveLength(1);
+    const syncRes = await call("/api/shopping/sync", {
+      as: "bob",
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        items: [{ ...fetched.items[0], checked: true, updated_at: "2099-01-01T00:00:00.000Z" }],
+        since: 0,
+      }),
+    });
+    expect(syncRes.status).toBe(200);
+  });
+
+  it("no-op re-check via MCP does not bump updated_at or overwrite a newer offline uncheck", async () => {
+    const token = await connect("alice");
+    const added = await tool(token, "add_shopping_items", { items: ["1 l milk"] });
+    const milkId = added.data.items[0].id as string;
+
+    // First check marks it checked and records a timestamp + rev.
+    const first = await tool(token, "set_shopping_items_checked", { ids: [milkId], checked: true });
+    expect(first.isError).toBeFalsy();
+    expect(first.data.unchanged_ids).toEqual([]);
+    const before = sqlite.prepare("SELECT checked, updated_at, rev FROM shopping_items WHERE id = ?").get(milkId) as {
+      checked: number;
+      updated_at: string;
+      rev: number;
+    };
+    expect(before.checked).toBe(1);
+
+    // Meanwhile an offline phone unchecked the item 5ms after `before.updated_at`.
+    const offlineUncheckAt = new Date(Date.parse(before.updated_at) + 5).toISOString();
+
+    // Wait >10ms so wall clock moves past offlineUncheckAt, then re-check the already-checked item via MCP.
+    await new Promise((r) => setTimeout(r, 15));
+    const noop = await tool(token, "set_shopping_items_checked", { ids: [milkId], checked: true });
+    expect(noop.isError).toBeFalsy();
+    expect(noop.data.unchanged_ids).toEqual([milkId]);
+
+    const after = sqlite.prepare("SELECT checked, updated_at, rev FROM shopping_items WHERE id = ?").get(milkId) as {
+      checked: number;
+      updated_at: string;
+      rev: number;
+    };
+    expect(after).toEqual(before);
+
+    // When the offline phone comes back and syncs its uncheck, it wins LWW cleanly.
+    const syncRes = await call("/api/shopping/sync", {
+      as: "bob",
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        items: [{ id: milkId, item: "milk", qty: 1, unit: "l", base: "milk", aisle: "dairy", checked: false, updated_at: offlineUncheckAt }],
+        since: 0,
+      }),
+    });
+    expect(syncRes.status).toBe(200);
+    const list = await tool(token, "get_shopping_list", {});
+    expect(list.data.items[0].checked).toBe(false);
   });
 });

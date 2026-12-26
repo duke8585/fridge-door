@@ -155,8 +155,8 @@ export function HelpPage() {
       <section id="mcp">
         <h2>Connect Claude with MCP</h2>
         <p>
-          MCP (Model Context Protocol) lets you use Fridge Door from a chat. With your approval, Claude can search, create and edit recipes as you and add
-          ingredients to the shared shopping list.
+          MCP (Model Context Protocol) lets you use Fridge Door from a chat. With your approval, Claude can search, create and edit recipes as you and manage
+          the shared shopping list.
         </p>
         <p>Add this URL as a custom connector in Claude, then sign in and approve access.</p>
         <code className="help-url">{location.origin}/mcp</code>

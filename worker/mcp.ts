@@ -8,9 +8,19 @@ import styleGuide from "../import/NORMALIZE.md?raw";
 import { AISLE_IDS, AISLES, buildCatalogue, resolveLocal, storedName } from "../shared/catalogue";
 import { MAX_COVER_BYTES } from "../shared/cover";
 import { recipeToMarkdown, scaleSections } from "../shared/recipeMarkdown";
-import { type Bookmark, type Comment, CoverFocusSchema, MAX_TAGS, type Rating, RecipeInputSchema, StarsSchema, TagSchema, type User } from "../shared/schema";
+import {
+  type Bookmark,
+  type Comment,
+  CoverFocusSchema,
+  MAX_TAGS,
+  MetricUnitSchema,
+  type Rating,
+  RecipeInputSchema,
+  StarsSchema,
+  TagSchema,
+  type User,
+} from "../shared/schema";
 import { queryTerms, searchRank } from "../shared/search";
-import { ingredientsToShopping } from "../shared/shopping";
 import {
   ARCHIVED_TAG,
   applyTagDelta,
@@ -23,12 +33,13 @@ import {
   TAG_GROUPS,
   tagProblem,
 } from "../shared/tags";
-import { backfillBases, placeShopping, resolveRecipe } from "./catalogue";
+import { backfillBases, resolveRecipe } from "./catalogue";
 import { generateCoverLater } from "./coverGen";
 import { storeCover } from "./covers";
 import { draftProblems, ingestRecipe, notesComment, ReviewNotesSchema, withServerTags } from "./ingest";
 import { readAtMost } from "./pageFetch";
 import * as repo from "./repo";
+import * as shopping from "./shopping";
 
 export type McpEnv = { DB: D1Database; COVERS: R2Bucket; ANTHROPIC_API_KEY?: string; AI?: Ai };
 /** `origin` is the app's public origin, for links back to the recipes. `waitUntil` is the request's, for work after the reply. */
@@ -49,6 +60,7 @@ const notFound = (id: string): ToolResult => fail(`No recipe with id "${id}". Us
 
 const READ = { readOnlyHint: true, openWorldHint: false } as const;
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
+const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, openWorldHint: false } as const;
 
 const now = (): string => new Date().toISOString();
 const MAX_REDIRECTS = 3;
@@ -72,6 +84,7 @@ function serverInstructions(user: User): string {
     "Every ingredient item is mapped to a canonical base and an aisle on save. Write items as the style guide says; lookup_ingredients shows what an item resolves to, set_ingredient corrects the catalogue when the user asks.",
     "set_bookmark saves or unsaves a recipe for you; search_recipes with bookmarked: true lists only yours, and get_recipe and search_recipes show bookmarked_by.",
     `To archive a recipe, set_tags add ${ARCHIVED_TAG}: it disappears from the app's list for everyone but keeps everything; remove the tag to unarchive. search_recipes leaves archived recipes out unless include_archived. There is no delete.`,
+    "Shopping list tools cover the full shared list: get_shopping_list reads items grouped by aisle, add_to_shopping_list adds a recipe's ingredients, add_shopping_items adds standalone items, set_shopping_items_checked ticks/unticks items by id, remove_shopping_items removes items by id or recipe_id, and clear_shopping_list clears checked or all items.",
   ].join("\n");
 }
 
@@ -414,6 +427,19 @@ export function createFridgeServer({ env, user, origin, waitUntil }: McpContext)
   );
 
   server.registerTool(
+    "get_shopping_list",
+    {
+      description:
+        "Read the shared household shopping list: live items grouped by aisle (in household aisle order) and ingredient base, with ids, quantities, checked status and recipe attribution.",
+      inputSchema: z.object({
+        include_checked: z.boolean().default(true).describe("Include checked-off items (default true)"),
+      }),
+      annotations: READ,
+    },
+    async ({ include_checked }) => ok(await shopping.listShopping(db, { includeChecked: include_checked })),
+  );
+
+  server.registerTool(
     "add_to_shopping_list",
     {
       description: "Add a recipe's ingredients to the shared shopping list at a scale, one line per ingredient tagged with the recipe.",
@@ -423,11 +449,124 @@ export function createFridgeServer({ env, user, origin, waitUntil }: McpContext)
     async ({ id, scale = 1 }) => {
       const recipe = await repo.getRecipe(db, id);
       if (!recipe) return notFound(id);
-      const ingredients = scaleSections(recipe.sections, scale).flatMap((s) => s.ingredients);
-      const rows = ingredientsToShopping(ingredients, { ...recipe, scale }, () => `s-${crypto.randomUUID()}`, now());
-      await repo.applyShopping(db, await placeShopping(env, rows));
-      return ok({ id, scale, added: rows.length });
+      const res = await shopping.addRecipeToShopping(env, recipe, scale);
+      if (!res.ok) return fail(`Not added:\n${res.errors.map((e) => `- ${e}`).join("\n")}`);
+      return ok({ id, scale, added: res.items.length });
     },
+  );
+
+  const CustomShoppingItemSchema = z.union([
+    z.string().trim().min(1).max(160).describe('Free-text line, e.g. "2 l milk" or "olive oil"'),
+    z
+      .object({
+        item: z.string().trim().min(1).max(120),
+        qty: z.number().positive().max(100_000).optional(),
+        qtyMax: z.number().positive().max(100_000).optional(),
+        unit: MetricUnitSchema.optional(),
+      })
+      .superRefine((it, ctx) => {
+        if (it.qtyMax !== undefined && it.qty === undefined) {
+          ctx.addIssue({ code: "custom", path: ["qty"], message: "Range needs a min qty" });
+        }
+        if (it.qtyMax !== undefined && it.qty !== undefined && it.qtyMax <= it.qty) {
+          ctx.addIssue({ code: "custom", path: ["qtyMax"], message: "Max must be > qty" });
+        }
+        if (it.unit !== undefined && it.qty === undefined) {
+          ctx.addIssue({ code: "custom", path: ["qty"], message: "Unit without qty" });
+        }
+      }),
+  ]);
+
+  server.registerTool(
+    "add_shopping_items",
+    {
+      description:
+        'Add one or more standalone/custom items to the shared shopping list. Each item can be a free-text line like "2 l milk" or a structured { item, qty?, qtyMax?, unit? } object. Placed into aisles via the household catalogue.',
+      inputSchema: z.object({
+        items: z.array(CustomShoppingItemSchema).min(1).max(100),
+      }),
+      annotations: WRITE,
+    },
+    async ({ items }) => {
+      const result = await shopping.addShoppingItems(env, items);
+      if (!result.ok) {
+        return fail(`Not added:\n${result.errors.map((e) => `- ${e}`).join("\n")}`);
+      }
+      return ok({
+        added: result.items.length,
+        items: result.items.map((i) => ({
+          id: i.id,
+          item: i.item,
+          qty: i.qty ?? null,
+          qty_max: i.qtyMax ?? null,
+          unit: i.unit ?? null,
+          base: i.base ?? null,
+          aisle: i.aisle ?? null,
+          checked: i.checked,
+        })),
+      });
+    },
+  );
+
+  server.registerTool(
+    "set_shopping_items_checked",
+    {
+      description: "Check or uncheck one or more items on the shared shopping list by id (from get_shopping_list).",
+      inputSchema: z.object({
+        ids: z.array(z.string().min(1).max(64)).min(1).max(200),
+        checked: z.boolean().describe("true to check off, false to uncheck"),
+      }),
+      annotations: { ...WRITE, idempotentHint: true },
+    },
+    async ({ ids, checked }) => {
+      const { updated, unchanged, not_found } = await shopping.setShoppingItemsChecked(db, ids, checked);
+      if (updated.length === 0) return fail(`No live shopping items found for ids: ${not_found.join(", ")}. Use get_shopping_list to find current ids.`);
+      return ok({
+        checked,
+        updated: updated.map((i) => ({ id: i.id, item: i.item, checked: i.checked })),
+        unchanged_ids: unchanged.map((i) => i.id),
+        not_found,
+      });
+    },
+  );
+
+  server.registerTool(
+    "remove_shopping_items",
+    {
+      description:
+        "Remove items from the shared shopping list by item id and/or remove every live item added from a recipe_id. Uses tombstones so removals sync to every device.",
+      inputSchema: z
+        .object({
+          ids: z.array(z.string().min(1).max(64)).max(200).optional().describe("Item ids from get_shopping_list"),
+          recipe_id: z.string().min(1).max(80).optional().describe("Remove every live item added from this recipe"),
+        })
+        .refine((v) => (v.ids && v.ids.length > 0) || Boolean(v.recipe_id), { message: "Provide at least one id or a recipe_id" }),
+      annotations: DESTRUCTIVE,
+    },
+    async ({ ids, recipe_id }) => {
+      const { removed, not_found } = await shopping.removeShoppingItems(db, { ids, recipeId: recipe_id });
+      if (removed.length === 0 && !recipe_id) {
+        return fail(`No live shopping items found for ids: ${not_found.join(", ")}. Use get_shopping_list to find current ids.`);
+      }
+      return ok({
+        removed: removed.length,
+        removed_ids: removed.map((i) => i.id),
+        not_found,
+      });
+    },
+  );
+
+  server.registerTool(
+    "clear_shopping_list",
+    {
+      description:
+        'Clear items from the shared household shopping list for everyone. scope "checked" removes checked-off items; scope "all" clears every item on the list.',
+      inputSchema: z.object({
+        scope: z.enum(["checked", "all"]).default("checked").describe('"checked" removes ticked items; "all" clears every item'),
+      }),
+      annotations: DESTRUCTIVE,
+    },
+    async ({ scope }) => ok({ scope, ...(await shopping.clearShopping(db, scope)) }),
   );
 
   server.registerTool(
